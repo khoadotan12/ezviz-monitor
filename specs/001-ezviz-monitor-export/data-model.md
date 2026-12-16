@@ -97,7 +97,7 @@ NULL ──(poll)──▶ 1 / 0          (lần đầu: ghi 1 bản ghi status,
 | Cột | Kiểu | Ghi chú |
 |-----|------|---------|
 | `last_alarm_time_ms` | INTEGER | Thời điểm sự kiện mới nhất đã xử lý xong |
-| `last_poll_at` | TEXT ISO | Lần poll thành công gần nhất. Cũ hơn 2 lần `schedule.alarm_poll_seconds` (Mac vừa ngủ dậy hoặc mất mạng lâu) thì lượt kế tiếp chạy bắt kịp thay cho poll (FR-002) |
+| `last_poll_at` | TEXT ISO | Lần lấy sự kiện thành công gần nhất (poll hoặc bắt kịp), ghi cả khi không có sự kiện mới. Cũ hơn 2 lần `schedule.alarm_poll_seconds` (Mac vừa ngủ dậy hoặc mất mạng lâu) thì lượt kế tiếp chạy bắt kịp thay cho poll (FR-002) |
 
 Mỗi lần poll lấy từ `max(last_alarm_time_ms − 10 phút, now − 7 ngày)` đến `now` (R5). Camera chưa có checkpoint (lần chạy đầu, hoặc camera mới thêm) chỉ lấy từ `now − 24 giờ` (FR-006).
 
