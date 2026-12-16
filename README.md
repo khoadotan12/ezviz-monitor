@@ -2,7 +2,7 @@
 
 Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVIZ Open Platform (cloud) và lưu thành một thư mục để đưa cho ChatGPT phân tích: đếm khách vào quán buổi sáng, xem lại các bất thường ngoài giờ.
 
-> **Trạng thái**: đã có bản MVP (thiết lập, bắt kịp sự kiện, cảnh báo ngoài giờ, online/offline) trên nhánh `001-ezviz-monitor-export`. Chưa kiểm chứng với camera thật (Spike S0). Cắt clip, ảnh định kỳ, thẻ nhớ và dọn dữ liệu chưa làm.
+> **Trạng thái**: đã có bản MVP (thiết lập, bắt kịp sự kiện, cảnh báo ngoài giờ, online/offline) trên nhánh `001-ezviz-monitor-export`. Chưa kiểm chứng với camera thật (Spike S0). Đã có thêm US6 (README cho ChatGPT, `validate-data`, dọn dữ liệu sau 30 ngày). Cắt clip, ảnh định kỳ và thẻ nhớ chưa làm.
 
 ## Tool làm gì
 

@@ -41,6 +41,7 @@ def lock_path() -> Path:
 
 def cmd_run(args: argparse.Namespace) -> int:
     from ezviz_monitor.app import build_app, register_jobs
+    from ezviz_monitor.monitor.daily import write_readme
     from ezviz_monitor.monitor.scheduler import write_heartbeat
 
     lock = ProcessLock(lock_path())
@@ -51,6 +52,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         log.info("ezviz-monitor %s khởi động, %d camera", __version__, len(app.config.enabled_cameras))
         # Ghi heartbeat ngay, trước bắt kịp, để `install` biết sớm tiến trình nền có quyền ghi (U3).
         write_heartbeat(app.config.data_dir, app.clock.now())
+        write_readme(app.config, app.clock.tz)
         register_jobs(app)
 
         def stop(*_: object) -> None:
@@ -86,9 +88,11 @@ def cmd_install(args: argparse.Namespace) -> int:
     since = datetime.now().astimezone()
     if launchd.is_loaded():
         launchd.stop()
+    app = launchd.build_app_bundle(project, config.data_dir)
     path = launchd.write_plist(project, log_dir())
     launchd.start()
     print(f"✔ Đã tạo {path}")
+    print(f"✔ Đã tạo {app} (icon trong Login Items; mở app để xem thư mục dữ liệu)")
     print("… đang chờ tiến trình nền ghi heartbeat (tối đa 90 giây)")
     check = launchd.wait_for_heartbeat(config.data_dir, since, log_dir())
     print(("✔ " if check.ok else "✘ ") + check.message)
@@ -97,7 +101,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
     removed = launchd.uninstall()
-    print("✔ Đã gỡ LaunchAgent." if removed else "LaunchAgent chưa được cài.")
+    print("✔ Đã gỡ LaunchAgent và app EZVIZ Monitor." if removed else "LaunchAgent chưa được cài.")
     print("  Dữ liệu (data/), config.toml và .env vẫn giữ nguyên.")
     return EXIT_OK
 
@@ -368,6 +372,42 @@ def cmd_test_notify(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_validate_data(args: argparse.Namespace) -> int:
+    from ezviz_monitor.store.validate import validate
+
+    config = load_config(project_dir())
+    report = validate(config.data_dir)
+    for err in report.errors[:200]:
+        print(f"✘ {err}")
+    if len(report.errors) > 200:
+        print(f"… và {len(report.errors) - 200} lỗi khác")
+    print(
+        f"{'✔ Dữ liệu hợp lệ' if report.ok else '✘ Có ' + str(len(report.errors)) + ' lỗi'}: "
+        f"{report.lines} dòng, {report.records} id, {report.files} file ảnh/clip"
+    )
+    return EXIT_OK if report.ok else EXIT_PROBE
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    from ezviz_monitor.monitor.retention import cleanup
+    from ezviz_monitor.store.events_log import EventsLog
+
+    config = load_config(project_dir())
+    now = SystemClock().now()
+    if args.dry_run:
+        result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days,
+                         dry_run=True)
+        print(f"(thử) Sẽ bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
+        return EXIT_OK
+    if is_locked(lock_path()):
+        print("Tiến trình nền đang chạy và tự dọn dữ liệu mỗi ngày. Muốn dọn ngay: chạy stop, cleanup, rồi start.")
+        return EXIT_LOCKED
+    with ProcessLock(lock_path()):
+        result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days)
+    print(f"✔ Đã bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
+    return EXIT_OK
+
+
 def cmd_not_yet(args: argparse.Namespace) -> int:
     print(f"Lệnh '{args.command}' chưa hỗ trợ trong phiên bản này.")
     return EXIT_ERROR
@@ -420,8 +460,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_not_yet)
     p = sub.add_parser("cleanup", help="Dọn dữ liệu quá hạn")
     p.add_argument("--dry-run", action="store_true")
-    p.set_defaults(func=cmd_not_yet)
-    sub.add_parser("validate-data", help="Kiểm tra thư mục dữ liệu").set_defaults(func=cmd_not_yet)
+    p.set_defaults(func=cmd_cleanup)
+    sub.add_parser("validate-data", help="Kiểm tra thư mục dữ liệu").set_defaults(func=cmd_validate_data)
     return parser
 
 

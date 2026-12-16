@@ -58,6 +58,8 @@ Chạy lại `setup` bất cứ lúc nào để sửa cấu hình; dữ liệu c
 
 ## Bước 6. Cấp quyền ghi cho tiến trình nền
 
+Bước tự chạy cũng tạo app `~/Applications/EZVIZ Monitor.app` mang icon của tool (`assets/EZVIZ-Monitor.icns`). Nhờ đó mục **System Settings → General → Login Items** hiện "EZVIZ Monitor" kèm icon thay vì "python3.11". Mở app này thì Finder mở thư mục `data/`.
+
 Thư mục dự án nằm trong `~/Documents`. macOS có thể chặn tiến trình nền ghi vào đây. Bước tự chạy của `setup` (hoặc lệnh `install`) chờ tối đa 90 giây để kiểm tra:
 
 - Nếu báo **thiếu quyền**: mở **System Settings → Privacy & Security → Full Disk Access**, bấm **+**, nhấn `Cmd+Shift+G` và dán đường dẫn python mà lệnh in ra, bật công tắc, rồi chạy:

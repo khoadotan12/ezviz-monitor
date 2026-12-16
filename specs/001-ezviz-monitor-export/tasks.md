@@ -185,17 +185,17 @@ Ràng buộc của từng trường nằm ở data-model.md. Task chỉ trích d
 
 ### Tests for User Story 6
 
-- [ ] T066 [P] [US6] Unit test dọn dữ liệu: dòng và file quá `retention_days` bị xoá cùng nhau; dòng còn hạn giữ nguyên thứ tự; file mới được thay bằng `os.replace`; sau khi dọn không có dòng nào trỏ tới file không tồn tại (FR-020), trong `tests/unit/test_retention.py`
-- [ ] T067 [P] [US6] Unit test `validate-data`: phát hiện dòng JSON hỏng, thiếu trường bắt buộc, enum sai, `*_status: "ok"` mà file không tồn tại, file JPG/MP4 không có dòng nào hoặc có hai `id` khác nhau cùng trỏ tới; xét theo dòng cuối của mỗi `id` (SC-004), trong `tests/unit/test_validate_data.py`
-- [ ] T068 [P] [US6] Integration test quét secret (SC-007): chạy các luồng đã có (bắt kịp, poll, `test-notify`) với secret giả, rồi tìm mọi giá trị secret trong `data/`, thư mục log và nội dung tin đã gửi; kỳ vọng không có kết quả, trong `tests/integration/test_secret_scan.py`
+- [X] T066 [P] [US6] Unit test dọn dữ liệu: dòng và file quá `retention_days` bị xoá cùng nhau; dòng còn hạn giữ nguyên thứ tự; file mới được thay bằng `os.replace`; sau khi dọn không có dòng nào trỏ tới file không tồn tại (FR-020), trong `tests/unit/test_retention.py`
+- [X] T067 [P] [US6] Unit test `validate-data`: phát hiện dòng JSON hỏng, thiếu trường bắt buộc, enum sai, `*_status: "ok"` mà file không tồn tại, file JPG/MP4 không có dòng nào hoặc có hai `id` khác nhau cùng trỏ tới; xét theo dòng cuối của mỗi `id` (SC-004), trong `tests/unit/test_validate_data.py`
+- [X] T068 [P] [US6] Integration test quét secret (SC-007): chạy các luồng đã có (bắt kịp, poll, `test-notify`) với secret giả, rồi tìm mọi giá trị secret trong `data/`, thư mục log và nội dung tin đã gửi; kỳ vọng không có kết quả, trong `tests/integration/test_secret_scan.py`
 
 ### Implementation for User Story 6
 
-- [ ] T069 [P] [US6] Sinh `README_for_ChatGPT.md` theo mẫu ở contracts/data-folder.md: điền giờ mở cửa, múi giờ, camera cửa và `Camera.door_description` (data-model.md), các camera khác; ghi bằng file tạm rồi `os.replace` mỗi khi `run` khởi động (FR-028), trong `src/ezviz_monitor/monitor/daily.py`
-- [ ] T070 [P] [US6] `rewrite(keep)` cho `events.jsonl` (R10): giữ khoá ghi, ghi các dòng được giữ ra file tạm cùng thư mục, `fsync`, `os.replace`, dựng lại chỉ mục `id`, trong `src/ezviz_monitor/store/events_log.py`
-- [ ] T071 [US6] `validate(data_dir)` theo "Quy tắc kiểm tra" ở data-model.md §4: đọc trường bắt buộc và enum từ file schema trong package (T006), không dùng thư viện ngoài lúc chạy; kiểm tra file tồn tại theo dòng cuối của mỗi `id`, mỗi file JPG/MP4 có đúng 1 dòng trỏ tới; bỏ qua `.heartbeat` và `*.part`; báo lỗi kèm số dòng (SC-004), trong `src/ezviz_monitor/store/events_log.py`
-- [ ] T072 [US6] Dọn dữ liệu hằng ngày theo `Config.retention_days` (data-model.md): gọi `rewrite()` bỏ các dòng có `Record.date` quá hạn, xong mới xoá ảnh và clip quá hạn; chạy trong luồng scheduler để không đụng việc ghi thêm (FR-020), trong `src/ezviz_monitor/monitor/retention.py`
-- [ ] T073 [US6] Lệnh `cleanup [--dry-run]` (`--dry-run` chỉ đọc; chạy thật thì cần lock, nếu tiến trình nền đang chạy thì báo nó tự dọn mỗi ngày và thoát mã 4) và `validate-data` (chỉ đọc, chạy được khi tiến trình nền đang chạy); trong `run`: sinh README lúc khởi động và đăng ký job dọn dữ liệu (FR-019, FR-020), trong `src/ezviz_monitor/cli.py`
+- [X] T069 [P] [US6] Sinh `README_for_ChatGPT.md` theo mẫu ở contracts/data-folder.md: điền giờ mở cửa, múi giờ, camera cửa và `Camera.door_description` (data-model.md), các camera khác; ghi bằng file tạm rồi `os.replace` mỗi khi `run` khởi động (FR-028), trong `src/ezviz_monitor/monitor/daily.py`
+- [X] T070 [P] [US6] `rewrite(keep)` cho `events.jsonl` (R10): giữ khoá ghi, ghi các dòng được giữ ra file tạm cùng thư mục, `fsync`, `os.replace`, dựng lại chỉ mục `id`, trong `src/ezviz_monitor/store/events_log.py`
+- [X] T071 [US6] `validate(data_dir)` theo "Quy tắc kiểm tra" ở data-model.md §4: đọc trường bắt buộc và enum từ file schema trong package (T006), không dùng thư viện ngoài lúc chạy; kiểm tra file tồn tại theo dòng cuối của mỗi `id`, mỗi file JPG/MP4 có đúng 1 dòng trỏ tới; bỏ qua `.heartbeat` và `*.part`; báo lỗi kèm số dòng (SC-004), trong `src/ezviz_monitor/store/events_log.py`
+- [X] T072 [US6] Dọn dữ liệu hằng ngày theo `Config.retention_days` (data-model.md): gọi `rewrite()` bỏ các dòng có `Record.date` quá hạn, xong mới xoá ảnh và clip quá hạn; chạy trong luồng scheduler để không đụng việc ghi thêm (FR-020), trong `src/ezviz_monitor/monitor/retention.py`
+- [X] T073 [US6] Lệnh `cleanup [--dry-run]` (`--dry-run` chỉ đọc; chạy thật thì cần lock, nếu tiến trình nền đang chạy thì báo nó tự dọn mỗi ngày và thoát mã 4) và `validate-data` (chỉ đọc, chạy được khi tiến trình nền đang chạy); trong `run`: sinh README lúc khởi động và đăng ký job dọn dữ liệu (FR-019, FR-020), trong `src/ezviz_monitor/cli.py`
 
 **Checkpoint**: `uv run ezviz-monitor validate-data` đạt trên dữ liệu thật của US2/US3; test quét secret đạt.
 

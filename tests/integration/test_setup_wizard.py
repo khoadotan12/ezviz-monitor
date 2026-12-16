@@ -23,6 +23,9 @@ class FakeLaunchd:
     def is_loaded(self) -> bool:
         return False
 
+    def build_app_bundle(self, project, data_dir):
+        self.calls.append("app")
+
     def write_plist(self, project, logs):
         self.calls.append("write")
 
@@ -82,7 +85,7 @@ def test_full_setup_by_index(fresh_project: Path, cloud: FakeCloud, clock) -> No
     assert "TELEGRAM_CHAT_ID=987654321" in (fresh_project / ".env").read_text()
     assert "987654321" not in text
     assert "sendMessage" in cloud.telegram_methods()
-    assert launchd.calls == ["write", "start"]
+    assert launchd.calls == ["app", "write", "start"]
     assert "Sẵn sàng." in text
 
 

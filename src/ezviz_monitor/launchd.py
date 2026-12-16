@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 import time
@@ -13,6 +14,11 @@ from pathlib import Path
 from typing import Callable
 
 LABEL = "com.local.ezviz-monitor"
+APP_NAME = "EZVIZ Monitor"
+ICON_NAME = "EZVIZ-Monitor"
+LSREGISTER = Path(
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+)
 PATH_ENV = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 HEARTBEAT_TIMEOUT = 90
 
@@ -36,10 +42,63 @@ def build_plist(project: Path, log_dir: Path, python: Path | None = None) -> dic
         "KeepAlive": True,
         "ThrottleInterval": 30,
         "ProcessType": "Background",
+        # Login Items trong System Settings hiện tên và icon của app bundle thay cho "python3.11".
+        "AssociatedBundleIdentifiers": [LABEL],
         "EnvironmentVariables": {"PATH": PATH_ENV, "EZVIZ_MONITOR_PROJECT_DIR": str(project)},
         "StandardOutPath": str(log_dir / "agent.out.log"),
         "StandardErrorPath": str(log_dir / "agent.err.log"),
     }
+
+
+def app_bundle_path() -> Path:
+    return Path.home() / "Applications" / f"{APP_NAME}.app"
+
+
+def build_app_bundle(project: Path, data_dir: Path, dest: Path | None = None, register: bool = True) -> Path:
+    """Tạo `EZVIZ Monitor.app` mang icon `assets/EZVIZ-Monitor.icns`; mở app thì mở thư mục dữ liệu."""
+    from ezviz_monitor import __version__
+
+    dest = dest or app_bundle_path()
+    tmp = dest.with_name(dest.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    (tmp / "Contents/MacOS").mkdir(parents=True)
+    (tmp / "Contents/Resources").mkdir(parents=True)
+    info = {
+        "CFBundleIdentifier": LABEL,
+        "CFBundleName": APP_NAME,
+        "CFBundleDisplayName": APP_NAME,
+        "CFBundleExecutable": "ezviz-monitor",
+        "CFBundlePackageType": "APPL",
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleShortVersionString": __version__,
+        "CFBundleVersion": __version__,
+        "LSUIElement": True,
+    }
+    icon = project / "assets" / f"{ICON_NAME}.icns"
+    if icon.exists():
+        shutil.copyfile(icon, tmp / "Contents/Resources" / f"{ICON_NAME}.icns")
+        info["CFBundleIconFile"] = ICON_NAME
+    with open(tmp / "Contents/Info.plist", "wb") as fh:
+        plistlib.dump(info, fh)
+    exe = tmp / "Contents/MacOS/ezviz-monitor"
+    exe.write_text(f'#!/bin/sh\nexec /usr/bin/open "{data_dir}"\n', encoding="utf-8")
+    exe.chmod(0o755)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(dest, ignore_errors=True)
+    tmp.rename(dest)
+    if register and LSREGISTER.exists():
+        subprocess.run([str(LSREGISTER), "-f", str(dest)], capture_output=True, check=False)
+    return dest
+
+
+def remove_app_bundle() -> bool:
+    path = app_bundle_path()
+    if path.exists():
+        if LSREGISTER.exists():
+            subprocess.run([str(LSREGISTER), "-u", str(path)], capture_output=True, check=False)
+        shutil.rmtree(path)
+        return True
+    return False
 
 
 def _domain() -> str:
@@ -93,6 +152,7 @@ def restart() -> None:
 
 def uninstall() -> bool:
     stop()
+    remove_app_bundle()
     path = plist_path()
     if path.exists():
         path.unlink()

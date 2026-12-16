@@ -356,6 +356,7 @@ class SetupWizard:
             return
         since = self.clock.now()
         logs = log_dir()
+        self.launchd.build_app_bundle(self.project, config.data_dir)
         if self.launchd.plist_path().exists() and self.launchd.is_loaded():
             self.launchd.write_plist(self.project, logs)
             self.launchd.restart()

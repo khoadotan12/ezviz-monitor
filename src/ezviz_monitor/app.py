@@ -17,6 +17,7 @@ from ezviz_monitor.ezviz.errors import AuthError
 from ezviz_monitor.monitor.alarms import AlarmService
 from ezviz_monitor.monitor.health import HealthService
 from ezviz_monitor.monitor.modes import Modes
+from ezviz_monitor.monitor.retention import cleanup
 from ezviz_monitor.monitor.scheduler import Scheduler
 from ezviz_monitor.notify.dispatcher import AbnormalGrouper, Dispatcher, Notification
 from ezviz_monitor.notify.macos import MacNotifier
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 OUTBOX_FLUSH_SECONDS = 30
 GROUP_FLUSH_SECONDS = 5
 IMAGE_RETRY_SECONDS = 600
+CLEANUP_SECONDS = 24 * 3600
 
 
 @dataclass
@@ -120,4 +122,6 @@ def register_jobs(app: App) -> None:
     s.add_job("check_online", sched.status_poll_seconds, app.health.check_online)
     s.add_job("flush_groups", GROUP_FLUSH_SECONDS, app.grouper.flush)
     s.add_job("retry_images", IMAGE_RETRY_SECONDS, app.alarms.retry_images, run_immediately=False)
+    s.add_job("cleanup", CLEANUP_SECONDS, lambda: cleanup(app.events, app.config.data_dir, app.clock.now(),
+                                                          app.config.retention_days))
     s.on_wake(app.alarms.catchup)
