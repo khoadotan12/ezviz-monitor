@@ -1,0 +1,18 @@
+# Secret và cấu hình riêng của máy (FR-022, FR-023)
+.env
+config.toml
+
+# Dữ liệu camera
+data/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# File tải dở
+*.part
+
+# macOS và Claude Code (cấu hình cục bộ)
+.DS_Store
+.claude/settings.local.json

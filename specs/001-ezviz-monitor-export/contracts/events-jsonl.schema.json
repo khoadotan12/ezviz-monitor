@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ezviz-monitor/events-jsonl/v1",
+  "title": "EZVIZ Monitor — một dòng trong data/events.jsonl",
+  "description": "Mỗi dòng của events.jsonl là một object theo schema này. Với mỗi id, dòng cuối cùng là trạng thái hiện tại.",
+  "type": "object",
+  "required": ["id", "type", "camera", "device_serial", "timestamp", "date", "window", "abnormal", "source"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1, "description": "ezviz-<alarmId> (event) | clip-<camera>-<YYYYMMDD-HHMMSS> (video_clip) | coverage-<YYYY-MM-DD>-<camera> (coverage) | UUID (scheduled, status)" },
+    "type": { "enum": ["event", "scheduled", "video_clip", "status", "coverage"] },
+    "camera": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+    "device_serial": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time", "pattern": "(Z|[+-]\\d{2}:\\d{2})$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "window": { "enum": ["customer_count", "after_hours"] },
+    "abnormal": { "type": "boolean" },
+    "source": { "enum": ["catchup", "live", "daily_job"] },
+    "camera_online": { "type": ["boolean", "null"] },
+
+    "event_type": { "type": "integer" },
+    "event_name": { "type": "string" },
+    "image": { "type": ["string", "null"], "pattern": "^snapshots/[A-Za-z0-9_-]+/\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?\\.jpg$" },
+    "image_status": { "enum": ["ok", "missing", "failed", "encrypted"] },
+
+    "clip": { "type": ["string", "null"], "pattern": "^clips/[A-Za-z0-9_-]+/\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_\\d+)?\\.mp4$" },
+    "clip_start": { "type": "string", "format": "date-time" },
+    "clip_end": { "type": "string", "format": "date-time" },
+    "duration_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 300 },
+    "alarm_ids": { "type": "array", "items": { "type": "string" } },
+    "clip_status": { "enum": ["ok", "failed", "encrypted"] },
+
+    "status_kind": { "enum": ["online", "offline", "sd_ok", "sd_error", "no_sd", "removed_from_account", "capture_skipped"] },
+    "detail": { "type": "string" },
+
+    "open_start": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" },
+    "open_end": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" },
+    "events_count": { "type": "integer", "minimum": 0 },
+    "person_events_count": { "type": "integer", "minimum": 0 },
+    "clips_count": { "type": "integer", "minimum": 0 },
+    "clips_total_s": { "type": "number", "minimum": 0 },
+    "scheduled_count": { "type": "integer", "minimum": 0 },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "reason"],
+        "properties": {
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" },
+          "reason": { "enum": ["mac_off_no_snapshots", "beyond_cloud_retention", "camera_offline", "playback_unavailable"] }
+        }
+      }
+    },
+    "clip_fallback_reason": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "event" } } },
+      "then": { "required": ["event_type", "event_name", "image", "image_status"] } },
+    { "if": { "properties": { "type": { "const": "scheduled" } } },
+      "then": { "required": ["image", "image_status"] } },
+    { "if": { "properties": { "type": { "const": "video_clip" } } },
+      "then": { "required": ["clip", "clip_start", "clip_end", "duration_s", "alarm_ids", "clip_status"], "properties": { "window": { "const": "customer_count" } } } },
+    { "if": { "properties": { "type": { "const": "status" } } },
+      "then": { "required": ["status_kind"] } },
+    { "if": { "properties": { "type": { "const": "coverage" } } },
+      "then": { "required": ["open_start", "open_end", "events_count", "person_events_count", "clips_count", "clips_total_s", "scheduled_count", "gaps"] } },
+    { "if": { "properties": { "image_status": { "const": "ok" } }, "required": ["image_status"] },
+      "then": { "properties": { "image": { "type": "string" } } } },
+    { "if": { "properties": { "clip_status": { "const": "ok" } }, "required": ["clip_status"] },
+      "then": { "properties": { "clip": { "type": "string" } } } }
+  ],
+  "examples": [
+    { "id": "ezviz-1a2b3c", "type": "event", "camera": "H3C", "device_serial": "BXXXXXXXX", "timestamp": "2026-12-15T22:31:05+07:00", "date": "2026-12-15", "window": "after_hours", "abnormal": true, "source": "live", "camera_online": true, "event_type": 10002, "event_name": "Motion detection", "image": "snapshots/H3C/2026-12-15_22-31-05.jpg", "image_status": "ok" },
+    { "id": "clip-C6N-20261215-081502", "type": "video_clip", "camera": "C6N", "device_serial": "CXXXXXXXX", "timestamp": "2026-12-15T08:15:02+07:00", "date": "2026-12-15", "window": "customer_count", "abnormal": false, "source": "daily_job", "camera_online": true, "clip": "clips/C6N/2026-12-15_08-15-02.mp4", "clip_start": "2026-12-15T08:15:02+07:00", "clip_end": "2026-12-15T08:15:24+07:00", "duration_s": 22, "alarm_ids": ["ezviz-4d5e6f", "ezviz-7a8b9c"], "clip_status": "ok" }
+  ]
+}
