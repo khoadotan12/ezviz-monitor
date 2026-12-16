@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from ezviz_monitor.clock import Clock, iso
+from ezviz_monitor.clock import Clock, iso, parse_iso
 from ezviz_monitor.config import Camera, Config
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, EzvizError, RateLimitError
@@ -24,6 +24,7 @@ from ezviz_monitor.store.state import StateDB
 log = logging.getLogger("ezviz_monitor.snapshot")
 
 TICK_SECONDS = 5
+MIN_GAP_SECONDS = 4  # EZVIZ báo 20008 nếu chụp cùng camera quá nhanh (T085)
 
 
 class SnapshotError(Exception):
@@ -41,6 +42,7 @@ class SnapshotService:
         self.modes = modes
         self.clock = clock
         self.next_due: dict[str, datetime | None] = {}
+        self._skipped: set[str] = set()  # camera đã có bản ghi `capture_skipped` trong đợt offline này
 
     # ------------------------------------------------------------ lịch
 
@@ -77,10 +79,28 @@ class SnapshotService:
             if due is not None and now < due:
                 continue
             self.next_due[camera.name] = now + timedelta(seconds=interval)
+            if self.state.get_camera_state(camera.serial).get("online") == 0:
+                self._skip_offline(camera, now)
+                continue
+            self._skipped.discard(camera.name)
             try:
                 self.capture(camera, source="live")
             except SnapshotError as exc:
                 log.warning("%s: bỏ lượt chụp định kỳ — %s", camera.name, exc)
+
+    def _skip_offline(self, camera: Camera, now: datetime) -> None:
+        """Camera offline: bỏ lượt chụp; ghi 1 bản ghi `capture_skipped` cho mỗi đợt offline, không thông báo (T086)."""
+        self.state.update_camera_state(camera.serial,
+                                       last_capture_error="camera đang offline, sẽ chụp lại khi camera online")
+        if camera.name in self._skipped:
+            return
+        self._skipped.add(camera.name)
+        self.events.append(build_record(
+            type="status", camera=camera.name, device_serial=camera.serial, when=now,
+            window=self.modes.window_for(now), abnormal=False, source="live", camera_online=False,
+            status_kind="capture_skipped",
+        ))
+        log.info("%s: offline, tạm bỏ ảnh định kỳ cho tới khi camera online", camera.name)
 
     # ------------------------------------------------------------ chụp
 
@@ -118,6 +138,9 @@ class SnapshotService:
         except SnapshotError as exc:
             raise self._fail(camera, str(exc)) from None
         when = self.clock.now()
+        last = st.get("last_capture_at")
+        if last and (when - parse_iso(last)).total_seconds() < MIN_GAP_SECONDS:
+            raise SnapshotError(f"vừa chụp {camera.name} xong, chờ vài giây rồi thử lại")
         try:
             url = self.client.capture(camera.serial, camera.channel)
         except (AuthError, RateLimitError) as exc:

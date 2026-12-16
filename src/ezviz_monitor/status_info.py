@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import os
 import time as _time
 from datetime import datetime
@@ -39,7 +40,7 @@ def storage_bytes(data_dir: Path) -> int:
 def today_counts(data_dir: Path, day: str) -> dict[str, int]:
     """Đếm theo dòng cuối của mỗi `id`: ảnh `scheduled` ok và sự kiện `event` của ngày `day`."""
     path = data_dir / "events.jsonl"
-    latest: dict[str, tuple[str, str | None]] = {}
+    latest: dict[str, dict[str, Any]] = {}
     if path.exists():
         with open(path, encoding="utf-8") as fh:
             for line in fh:
@@ -50,10 +51,39 @@ def today_counts(data_dir: Path, day: str) -> dict[str, int]:
                 except json.JSONDecodeError:
                     continue
                 if isinstance(r, dict) and r.get("date") == day and isinstance(r.get("id"), str):
-                    latest[r["id"]] = (str(r.get("type")), r.get("image_status"))
-    snapshots = sum(1 for t, st in latest.values() if t == "scheduled" and st == "ok")
-    events = sum(1 for t, _ in latest.values() if t == "event")
-    return {"snapshots": snapshots, "events": events}
+                    latest[r["id"]] = r
+    rows = list(latest.values())
+    return {
+        "snapshots": sum(1 for r in rows if r.get("type") == "scheduled" and r.get("image_status") == "ok"),
+        "events": sum(1 for r in rows if r.get("type") == "event"),
+        "business_events": sum(1 for r in rows if r.get("type") == "event" and r.get("window") == "customer_count"),
+        "clips": sum(1 for r in rows if r.get("type") == "video_clip" and r.get("clip_status") == "ok"),
+        "abnormal": sum(1 for r in rows if r.get("abnormal") is True),
+    }
+
+
+def sd_text(st: dict[str, Any]) -> str:
+    """Trạng thái thẻ nhớ để hiện; API không trả dung lượng thẻ (R4)."""
+    from ezviz_monitor.monitor.health import SD_STATE_TEXT, sd_kind
+
+    if st.get("disk_ok") is None:
+        return "chưa kiểm tra"
+    kind = sd_kind(int(st.get("disk_num") or 0), str(st.get("disk_state") or ""))
+    if kind == "no_sd":
+        return "không có thẻ"
+    if kind == "sd_error":
+        codes = {SD_STATE_TEXT.get(ch, ch) for ch in str(st.get("disk_state") or "") if ch not in "0-"}
+        return "lỗi: " + ", ".join(sorted(codes))
+    return "bình thường"
+
+
+def disk_free_gb(path: Path) -> float | None:
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    try:
+        return round(shutil.disk_usage(path).free / 1024**3, 1)
+    except OSError:
+        return None
 
 
 def latest_snapshot(data_dir: Path, camera: str) -> str | None:
@@ -80,6 +110,22 @@ def _capture_time(rel: str | None) -> str | None:
         return datetime.strptime(f"{stem[0]}_{stem[1]}", "%Y-%m-%d_%H-%M-%S").isoformat()
     except ValueError:
         return None
+
+
+def clip_progress(config: Config, state: StateDB | None) -> dict[str, Any] | None:
+    """Tiến độ cắt clip của ngày gần nhất (T083): cho `status` và app."""
+    door = config.door_camera
+    if state is None or door is None:
+        return None
+    jobs = [j for j in state.day_jobs() if j["camera"] == door.name]
+    if not jobs:
+        return None
+    j = jobs[-1]
+    return {
+        "date": j["date"], "camera": j["camera"], "status": j["clips_status"], "done": int(j["clips_done"] or 0),
+        "total": int(j["clips_total"] or 0), "fallback_reason": j["fallback_reason"],
+        "attempts": int(j["attempts"] or 0), "summary_sent": bool(j["summary_sent_at"]),
+    }
 
 
 def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: Any = None,
@@ -110,6 +156,7 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
             "last_capture_image": image,
             "next_capture_at": _iso_or_none(next_at),
             "last_error": st.get("last_capture_error"),
+            "sd": sd_text(st) if state else None,
         })
     if last_sync:
         try:
@@ -130,4 +177,6 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "storage_bytes": storage_bytes(config.data_dir) if config.data_dir.exists() else 0,
         "data_dir": str(config.data_dir),
         "cameras": cams,
+        "clips": clip_progress(config, state),
+        "disk_free_gb": disk_free_gb(config.data_dir),
     }

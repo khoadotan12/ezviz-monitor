@@ -227,6 +227,10 @@ class Server:
         finally:
             if self.app is not None:
                 try:
+                    self.app.daily.stop()  # dừng ffmpeg của job buổi sáng: không để sót tiến trình
+                except Exception:
+                    pass
+                try:
                     self.app.state.close()
                 except Exception:
                     pass

@@ -2,7 +2,7 @@
 
 Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVIZ Open Platform (cloud) và lưu thành một thư mục để đưa cho ChatGPT phân tích: đếm khách vào quán buổi sáng, xem lại các bất thường ngoài giờ.
 
-> **Trạng thái**: có app macOS **EZVIZ Monitor** (SwiftUI, icon trên Dock) quản lý giám sát, ảnh định kỳ trong giờ mở cửa, thư viện ảnh và nhật ký hoạt động. Backend Python giữ nguyên CLI để phát triển và gỡ lỗi. Cắt clip buổi sáng và thẻ nhớ chưa làm.
+> **Trạng thái**: có app macOS **EZVIZ Monitor** (SwiftUI, icon trên Dock) quản lý giám sát, ảnh định kỳ trong giờ mở cửa, thư viện ảnh và nhật ký hoạt động. Backend Python giữ nguyên CLI để phát triển và gỡ lỗi. Đã có job buổi sáng (bản ghi `coverage`, tin tổng kết, cắt clip khi có người) và kiểm tra thẻ nhớ, ổ đĩa. Riêng clip đang tắt vì chưa lấy được video phát lại từ thẻ nhớ (xem Rủi ro đã biết).
 
 ## Tool làm gì
 
@@ -45,8 +45,13 @@ Lệnh trên tạo `build/EZVIZ Monitor.app` (kèm Python và backend). Kéo và
 uv sync
 cp .env.example .env              # điền appKey/appSecret và thông tin bot Telegram
 uv run ezviz-monitor setup        # chọn camera, chọn camera cửa, gửi tin thử
-uv run ezviz-monitor status       # xem tiến trình, camera, thẻ nhớ
+uv run ezviz-monitor status       # tiến trình, camera, thẻ nhớ, số liệu hôm nay, tiến độ clip
+uv run ezviz-monitor validate-data   # kiểm tra events.jsonl và file ảnh/clip
+uv run ezviz-monitor clips --date 2026-12-15   # cắt lại clip của một ngày
+uv run ezviz-monitor probe-playback --camera C6N --minutes 1   # thử lấy video từ thẻ nhớ
 ```
+
+Mỗi buổi sáng, sau giờ mở cửa 15 phút, tool cắt clip quanh các lần phát hiện người (nếu bật), ghi bản `coverage` cho biết dữ liệu ngày đó thiếu ở đâu, rồi gửi 1 tin tổng kết. Thẻ nhớ được kiểm tra lúc khởi động và mỗi 6 giờ; ổ đĩa Mac sắp đầy thì báo tối đa 1 tin mỗi ngày.
 
 Danh sách lệnh đầy đủ ở [contracts/cli.md](specs/001-ezviz-monitor-export/contracts/cli.md). Các bước kiểm chứng ở [quickstart.md](specs/001-ezviz-monitor-export/quickstart.md).
 
@@ -71,6 +76,6 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 
 ## Rủi ro đã biết
 
-- Chưa kiểm chứng được việc lấy video từ thẻ nhớ qua cloud. Tính năng clip để tắt cho tới khi Spike S0-4 chạy đạt với tài khoản thật; không đạt thì dùng ảnh thay thế.
+- Lấy video phát lại từ thẻ nhớ qua cloud **chưa chạy được** (Spike S0-4, 16/12/2026): luồng HLS chỉ trả 4 giây, FLV không có dữ liệu. Tính năng clip đã có code và test, nhưng để tắt (`clips.enabled = false`); mỗi buổi sáng tool ghi `coverage` và gửi tin tổng kết, dùng ảnh làm dự phòng. Chạy lại `uv run ezviz-monitor probe-playback --camera C6N --minutes 1` ở mạng nhà; đạt thì bật `clips.enabled = true`.
 - API EZVIZ không cho biết dung lượng thẻ nhớ, và chỉ giữ sự kiện trong 7 ngày.
 - Gói developer miễn phí của EZVIZ có giới hạn về thời hạn, số thiết bị và băng thông (xem research.md, mục R8).

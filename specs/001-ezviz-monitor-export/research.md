@@ -194,3 +194,16 @@ Nguồn chính là tài liệu chính thức của EZVIZ Open Platform. Bản HT
 | S0-4 | Phát lại thẻ nhớ (hoặc cloud, nếu có gói) qua HLS/FLV có ghi được bằng ffmpeg không | `ezviz-monitor probe-playback --camera C6N --minutes 1` | Tắt clip, dùng dự phòng FR-032; hỏi người dùng về phương án live stream |
 | S0-5 | H3C/C6N có hỗ trợ `device/capture` không | `ezviz-monitor probe-capture --camera C6N` | Bỏ ảnh định kỳ, chỉ dùng ảnh sự kiện |
 | S0-6 | Giới hạn của gói developer miễn phí (120 ngày, 10 thiết bị, băng thông) | Xem trang tài khoản developer | Báo người dùng chi phí trước khi đi tiếp |
+
+### Kết quả Spike S0 (16/12/2026, tài khoản thật, Mac ở mạng công ty)
+
+| ID | Kết quả | Ghi chú |
+|----|---------|---------|
+| S0-1 | ✅ Đạt | Vùng `ivnopen.ezvizlife.com`; thấy đủ 6 camera, có C6N (`CS-C6N-R`) và H3C (`CS-H3c-R`), không camera nào mã hoá |
+| S0-2 | ⏳ Chưa chạy | Cần người đi qua camera cửa rồi xem `alarms --raw`. Tạm dùng `person_alarm_types = "all"` (mọi sự kiện của camera cửa) |
+| S0-3 | ⏳ Chưa chạy | Đi kèm S0-2 |
+| S0-4 | ❌ Không đạt | `video/by/time` cho thấy thẻ nhớ ghi liên tục (C6N và H3C đều có đoạn ghi dài 30–38 phút). Nhưng HLS `type=2` chỉ trả playlist 1 đoạn 4 giây có `#EXT-X-ENDLIST`, thử `quality` 1/2 và `supportH265` đều vậy, gọi lại 75 giây vẫn không dài thêm. FLV mở được kết nối nhưng 30 giây không có dữ liệu. `cloudStatus = -1` (không có gói cloud). → Giữ `clips.enabled = false`, dùng dự phòng FR-032. Nên chạy lại `probe-playback` khi Mac ở mạng nhà để loại trừ tường lửa công ty |
+| S0-5 | ✅ Đạt | Chụp C6N và H3C bằng `device/capture` và tải ảnh từ `pmsas1.ezvizlife.com:8444` được (khi không đi qua proxy Squid của phiên Claude Code) |
+| S0-6 | ⏳ Chưa xem | Người dùng xem trang developer |
+
+Lưu ý khi chạy spike từ terminal: nếu shell có `HTTPS_PROXY` trỏ tới proxy kiểm tra TLS, mọi kết nối tới cổng lạ (8444, 4443, 9188) sẽ bị chặn hoặc trả trang lỗi 403 của proxy. Lần đầu chạy S0-4 từ shell có proxy cho kết quả sai (playlist 403); kết quả ở trên là chạy lại khi đã bỏ biến proxy.

@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 
 from ezviz_monitor import __version__, launchd
-from ezviz_monitor.clock import SystemClock, hm, iso, ms_to_dt, parse_iso
+from ezviz_monitor.clock import SystemClock, date_str, hm, iso, ms_to_dt, parse_iso
 from ezviz_monitor.config import ConfigError, load_config, load_secrets, log_dir, project_dir, state_dir
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, EzvizError
@@ -68,6 +68,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             if isinstance(exc, AuthError):
                 app.scheduler.on_api_error and app.scheduler.on_api_error(exc)
         app.scheduler.run_forever()
+        app.daily.stop()
         log.info("ezviz-monitor dừng")
         return EXIT_OK
     finally:
@@ -134,6 +135,7 @@ def cmd_restart(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     from ezviz_monitor.app import open_state
+    from ezviz_monitor.status_info import clip_progress, disk_free_gb, sd_text, today_counts
     from ezviz_monitor.monitor.modes import CUSTOMER_COUNT, Modes
 
     project = project_dir()
@@ -156,6 +158,7 @@ def cmd_status(args: argparse.Namespace) -> int:
                 "online": None if st.get("online") is None else bool(st["online"]),
                 "last_online_at": st.get("last_online_at"),
                 "missing_from_account": bool(st.get("missing_from_account")),
+                "sd": sd_text(st),
             }
         )
     info: dict[str, Any] = {
@@ -180,14 +183,28 @@ def cmd_status(args: argparse.Namespace) -> int:
         f"Tiến trình: {'đang chạy (pid ' + str(pid) + ')' if running else 'không chạy'} · chế độ: {mode} · "
         f"poll cuối {poll_text}"
     )
-    print("Camera   Online   Lần cuối online")
+    print("Camera   Online   Thẻ nhớ        Lần cuối online")
     for c in cameras:
         online = "?" if c["online"] is None else ("✔" if c["online"] else "✘")
         if c["missing_from_account"]:
             online = "mất khỏi tài khoản"
         last = hm(parse_iso(c["last_online_at"])) if c["last_online_at"] else "—"
-        print(f"{c['name']:<8} {online:<8} {last}{'  (cửa)' if c['door'] else ''}")
-    print(f"Telegram: {info['telegram_pending']} tin chờ gửi")
+        print(f"{c['name']:<8} {online:<8} {c['sd']:<14} {last}{'  (cửa)' if c['door'] else ''}")
+    counts = today_counts(config.data_dir, date_str(now))
+    clips = clip_progress(config, state)
+    clip_text = ""
+    if clips and clips["date"] == date_str(now):
+        clip_text = f" · {counts['clips']} clip (xong {clips['done']}/{clips['total']})"
+    print(f"Hôm nay: {counts['events']} sự kiện · {counts['business_events']} lượt trong giờ mở cửa · "
+          f"{counts['snapshots']} ảnh định kỳ{clip_text} · {counts['abnormal']} bất thường")
+    free = disk_free_gb(config.data_dir)
+    print(f"Telegram: {info['telegram_pending']} tin chờ gửi · Dung lượng trống: "
+          f"{'không đọc được' if free is None else f'{free:g} GB'} · Thẻ nhớ: API không trả dung lượng")
+    if clips:
+        label = {"pending": "chờ", "running": "đang cắt", "done": "xong", "partial": "dở, sẽ thử lại",
+                 "fallback": "dùng ảnh thay thế"}.get(clips["status"], clips["status"])
+        print(f"Clip {clips['date']} ({clips['camera']}): {clips['done']}/{clips['total']} · {label}"
+              + (f" ({clips['fallback_reason']})" if clips["fallback_reason"] else ""))
     return EXIT_OK
 
 
@@ -299,7 +316,8 @@ def _record_stream(url: str, seconds: int, out: Path) -> dict[str, Any]:
             duration = 0.0
     size = out.stat().st_size if out.exists() else 0
     return {
-        "ok": duration > 0,
+        # Đạt khi ghi được gần đủ thời lượng yêu cầu: luồng ngắt giữa chừng là chưa dùng được cho clip.
+        "ok": duration >= seconds * 0.9,
         "duration": duration,
         "elapsed": elapsed,
         "first_data": first_data,
@@ -354,6 +372,7 @@ def cmd_probe_playback(args: argparse.Namespace) -> int:
                     f"  {mark} {source_name}/{proto_name} luồng {i}: thời lượng {r.get('duration', 0):.0f}s/{seconds}s · "
                     f"mất {r.get('elapsed', 0):.0f}s · chờ có hình {wait} · {r.get('kbps', 0):.0f} kbps"
                     + (f" · lỗi: {r['error']}" if r.get("error") and not r.get("ok") else "")
+                    + (" · luồng dừng sớm" if not r.get("ok") and 0 < r.get("duration", 0) < seconds * 0.9 else "")
                 )
             if len(ok) == len(results):
                 print(f"✔ Phát lại {source_name} qua {proto_name} ghi được bằng ffmpeg ({len(ok)} luồng cùng lúc).")
@@ -419,6 +438,49 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_clips(args: argparse.Namespace) -> int:
+    """Chạy lại việc cắt clip của một ngày (T083, FR-031)."""
+    from datetime import date
+
+    from ezviz_monitor.app import build_app, open_state
+
+    clock = SystemClock()
+    config = load_config(project_dir())
+    try:
+        day = date.fromisoformat(args.date) if args.date else clock.now().date()
+    except ValueError:
+        print(f"✘ Ngày không hợp lệ: {args.date} (dạng YYYY-MM-DD)")
+        return EXIT_CONFIG
+    camera = config.camera(args.camera) if args.camera else config.door_camera
+    if camera is None or not camera.enabled:
+        print(f"✘ Không có camera {'cửa' if not args.camera else args.camera} đang được theo dõi")
+        return EXIT_CONFIG
+    if is_locked(lock_path()):
+        state = open_state(clock)
+        try:
+            state.upsert_day_job(day.isoformat(), camera.name, clips_status="pending", attempts=0,
+                                 next_attempt_at=None)
+        finally:
+            state.close()
+        print(f"Tiến trình nền đang chạy: đã xếp lịch cắt lại clip ngày {day} ({camera.name}), "
+              "sẽ làm ở lượt kiểm tra kế tiếp (trong khoảng 1 phút).")
+        return EXIT_OK
+    with ProcessLock(lock_path()):
+        setup_logging(log_dir(), console=False)
+        app = build_app(project_dir(), clock)
+        try:
+            app.daily.reset_day(day, camera.name)
+            print(f"Đang cắt clip ngày {day} cho {camera.name}…")
+            r = app.daily.run_day(day, camera, manual=True)
+        finally:
+            app.daily.stop()
+            app.state.close()
+    print(f"{'✔' if r['failed'] == 0 else '⚠️'} {r['done']}/{r['total']} clip"
+          + (f", {r['failed']} lỗi (sẽ thử lại)" if r["failed"] else "")
+          + (f" · dự phòng: {r['fallback_reason']}" if r["fallback_reason"] else ""))
+    return EXIT_OK if r["failed"] == 0 else EXIT_ERROR
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from ezviz_monitor import serve
 
@@ -475,10 +537,6 @@ def cmd_migrate_launchagent(args: argparse.Namespace) -> int:
     return EXIT_OK if result["ok"] else EXIT_ERROR
 
 
-def cmd_not_yet(args: argparse.Namespace) -> int:
-    print(f"Lệnh '{args.command}' chưa hỗ trợ trong phiên bản này.")
-    return EXIT_ERROR
-
 
 # ---------------------------------------------------------------- argparse
 
@@ -526,7 +584,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("clips", help="Chạy lại việc cắt clip của một ngày")
     p.add_argument("--date")
     p.add_argument("--camera")
-    p.set_defaults(func=cmd_not_yet)
+    p.set_defaults(func=cmd_clips)
     p = sub.add_parser("cleanup", help="Dọn dữ liệu quá hạn")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_cleanup)

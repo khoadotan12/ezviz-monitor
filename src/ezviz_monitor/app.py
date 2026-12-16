@@ -15,6 +15,8 @@ from ezviz_monitor.config import Config, Secrets, load_config, load_secrets, sta
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError
 from ezviz_monitor.monitor.alarms import AlarmService
+from ezviz_monitor.monitor.clips import ClipRecorder, ClipService
+from ezviz_monitor.monitor.daily import DailyJob
 from ezviz_monitor.monitor.health import HealthService
 from ezviz_monitor.monitor.modes import Modes
 from ezviz_monitor.monitor.retention import cleanup
@@ -35,6 +37,8 @@ OUTBOX_FLUSH_SECONDS = 30
 GROUP_FLUSH_SECONDS = 5
 IMAGE_RETRY_SECONDS = 600
 CLEANUP_SECONDS = 24 * 3600
+DAILY_JOB_SECONDS = 60
+DISK_CHECK_SECONDS = 600
 
 
 @dataclass
@@ -53,6 +57,8 @@ class App:
     health: HealthService
     scheduler: Scheduler
     snapshots: SnapshotService
+    clips: ClipService
+    daily: DailyJob
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -94,8 +100,10 @@ def build_app(
         on_api_error=alert,
     )
     snapshots = SnapshotService(config, client, state, events, media, modes, clock)
+    clips = ClipService(config, events, media, modes, clock, ClipRecorder(client, config))
+    daily = DailyJob(config, state, events, modes, clock, dispatcher, clips)
     return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
-               scheduler, snapshots)
+               scheduler, snapshots, clips, daily)
 
 
 class SilentNotifier:
@@ -128,7 +136,7 @@ class ApiAlert:
 
 
 def register_jobs(app: App) -> None:
-    """Đăng ký các job của lệnh `run` (T037, T056, T065)."""
+    """Đăng ký các job của lệnh `run` (T037, T056, T065, T080, T087)."""
     s = app.scheduler
     sched = app.config.schedule
     s.add_job("flush_outbox", OUTBOX_FLUSH_SECONDS, app.dispatcher.flush_outbox)
@@ -140,4 +148,10 @@ def register_jobs(app: App) -> None:
     s.add_job("cleanup", CLEANUP_SECONDS, lambda: cleanup(app.events, app.config.data_dir, app.clock.now(),
                                                           app.config.retention_days))
     s.add_job("snapshots", SNAPSHOT_TICK_SECONDS, app.snapshots.tick)
+    # Thẻ nhớ: lúc khởi động và mỗi `sd_check_hours`; ổ đĩa Mac: mỗi 10 phút, tối đa 1 tin/ngày (T089–T091).
+    s.add_job("check_sd", sched.sd_check_hours * 3600, app.health.check_sd)
+    s.add_job("check_disk", DISK_CHECK_SECONDS, app.health.check_disk_space)
+    # Job buổi sáng (US7): lượt `running` của tiến trình trước tính là một lượt thất bại.
+    app.daily.recover()
+    s.add_job("daily_job", DAILY_JOB_SECONDS, app.daily.tick, run_immediately=False)
     s.on_wake(app.alarms.catchup)

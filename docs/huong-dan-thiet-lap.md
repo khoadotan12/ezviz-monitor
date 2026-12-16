@@ -106,6 +106,10 @@ uv run ezviz-monitor restart
 | `TELEGRAM_BOT_TOKEN sai` | Lấy lại token với @BotFather (bước 3) |
 | `TELEGRAM_CHAT_ID sai hoặc bạn chưa nhắn /start` | Nhắn `/start` cho bot rồi chạy `uv run ezviz-monitor setup --section telegram` |
 | `macOS chặn tiến trình nền ghi vào thư mục Documents` | Làm bước 6 |
+| `proxy của mạng đang dùng chặn máy chủ ảnh EZVIZ …` | Mở app từ Dock hoặc Finder, không mở bằng lệnh `open` từ terminal có đặt `HTTPS_PROXY`; hoặc đổi sang wifi nhà, 4G |
+| `probe-playback` báo luồng dừng sớm (chỉ vài giây) | Phát lại thẻ nhớ qua cloud chưa dùng được từ mạng này. Giữ `clips.enabled = false`; thử lại ở mạng khác |
+| Tin tổng kết có dòng "dùng ảnh sự kiện thay thế" | Clip đang tắt hoặc không lấy được video. Dữ liệu ngày đó vẫn có ảnh sự kiện và ảnh định kỳ; ChatGPT đọc `coverage` để biết |
+| `💾 …: thẻ nhớ lỗi (chưa format)` | Format thẻ trong app EZVIZ (mất video cũ trên thẻ) hoặc thay thẻ mới |
 
 ## Gỡ tự chạy
 

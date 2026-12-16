@@ -291,6 +291,7 @@ def make_app(project: Path, clock: FakeClock, cloud: FakeCloud, mac: MacRecorder
 
     yield factory
     for app in apps:
+        app.daily.stop()
         app.state.close()
 
 
