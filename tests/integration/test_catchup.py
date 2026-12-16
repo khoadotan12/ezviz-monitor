@@ -26,7 +26,8 @@ def test_catchup_after_mac_off(make_app, cloud: FakeCloud, clock, mac: MacRecord
     rows = events(project)
     assert len(rows) == 3
     assert all(r["source"] == "catchup" and r["camera_online"] is None for r in rows)
-    assert len(list((project / "data/snapshots/C6N").iterdir())) == 3
+    images = {r["image"] for r in rows}
+    assert len(images) == 3 and all((project / "data" / i).exists() for i in images)
     summaries = [t for t in mac.titles if t.startswith("📥")]
     assert len(summaries) == 1 and "22:00 15/12 → 07:45 16/12" in summaries[0]
     assert len([m for m in cloud.telegram_methods() if m.startswith("send")]) == 1

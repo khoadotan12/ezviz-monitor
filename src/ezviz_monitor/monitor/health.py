@@ -65,6 +65,7 @@ class HealthService:
             device = devices.get(camera.serial)
             if device is None:
                 if not st["missing_from_account"]:
+                    log.warning("%s không còn trong tài khoản EZVIZ; ngừng theo dõi", camera.name)
                     self.state.update_camera_state(camera.serial, name=camera.name, missing_from_account=1)
                     records.append(
                         self.status_record(camera, "removed_from_account", "Camera không còn trong tài khoản EZVIZ",
@@ -79,7 +80,8 @@ class HealthService:
                 continue
             online = device.online
             prev = st.get("online")
-            fields: dict[str, Any] = {"name": camera.name, "online": int(online), "encrypted": device.is_encrypt}
+            fields: dict[str, Any] = {"name": camera.name, "online": int(online), "encrypted": device.is_encrypt,
+                                      "model": device.model or None}
             if st["missing_from_account"]:
                 fields["missing_from_account"] = 0
             if online:
@@ -88,10 +90,15 @@ class HealthService:
             if prev is None:
                 # Lần đầu biết trạng thái: ghi 1 bản ghi, không báo.
                 kind = "online" if online else "offline"
+                log.info("%s đang %s", camera.name, kind)
                 records.append(self.status_record(camera, kind, "Trạng thái ban đầu", online))
                 continue
             if bool(prev) == online:
                 continue
+            if online:
+                log.info("%s online trở lại", camera.name)
+            else:
+                log.warning("%s mất kết nối (offline). Kiểm tra nguồn điện và wifi của camera", camera.name)
             if online:
                 since = st.get("last_online_at")
                 minutes = ""

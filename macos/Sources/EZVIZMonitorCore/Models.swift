@@ -1,0 +1,182 @@
+import Foundation
+
+/// Trạng thái backend gửi lên (message `state`, và `status --json`). Xem specs/002-macos-app/contracts/ipc.md.
+public struct MonitorState: Codable, Equatable, Sendable {
+    public var ts: String?
+    public var startedAt: String?
+    public var mode: String
+    public var openStart: String
+    public var openEnd: String
+    public var timezone: String?
+    public var lastSyncAt: String?
+    public var nextCaptureAt: String?
+    public var today: TodayCounts
+    public var storageBytes: Int64
+    public var dataDir: String
+    public var cameras: [CameraState]
+    public var monitoringPid: Int?
+
+    public var isBusinessHours: Bool { mode == "business_hours" }
+}
+
+public struct TodayCounts: Codable, Equatable, Sendable {
+    public var date: String
+    public var snapshots: Int
+    public var events: Int
+}
+
+public struct CameraState: Codable, Equatable, Identifiable, Sendable {
+    public var name: String
+    public var serialTail: String?
+    public var model: String?
+    public var door: Bool
+    public var doorDescription: String?
+    public var enabled: Bool
+    public var online: Bool?
+    public var missingFromAccount: Bool?
+    public var snapshotSeconds: Int
+    public var lastCaptureAt: String?
+    public var lastCaptureImage: String?
+    public var nextCaptureAt: String?
+    public var lastError: String?
+
+    public var id: String { name }
+}
+
+public enum ActivityLevel: String, Codable, CaseIterable, Sendable {
+    case info, warning, error
+}
+
+public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
+    public var id = UUID()
+    public var ts: String
+    public var level: ActivityLevel
+    public var category: String
+    public var message: String
+
+    enum CodingKeys: String, CodingKey { case ts, level, category, message }
+
+    public init(ts: String, level: ActivityLevel, category: String, message: String) {
+        self.ts = ts
+        self.level = level
+        self.category = category
+        self.message = message
+    }
+}
+
+/// `settings get`.
+public struct SettingsInfo: Codable, Equatable, Sendable {
+    public var project: String
+    public var dataDir: String
+    public var logDir: String
+    public var retentionDays: Int
+    public var openStart: String
+    public var openEnd: String
+    public var defaultSnapshotSeconds: Int
+    public var defaultDoorSnapshotSeconds: Int
+    public var minSnapshotSeconds: Int
+    public var macosNotifications: Bool
+    public var telegramEnabled: Bool
+    public var cameras: [SettingsCamera]
+    public var secrets: SecretsInfo
+}
+
+public struct SettingsCamera: Codable, Equatable, Identifiable, Sendable {
+    public var name: String
+    public var serial: String
+    public var channel: Int
+    public var enabled: Bool
+    public var door: Bool
+    public var doorDescription: String
+    public var snapshotSeconds: Int?
+    public var effectiveSnapshotSeconds: Int?
+    public var model: String?
+
+    public var id: String { serial }
+
+    public init(name: String, serial: String, channel: Int = 1, enabled: Bool = true, door: Bool = false,
+                doorDescription: String = "", snapshotSeconds: Int? = nil, effectiveSnapshotSeconds: Int? = nil,
+                model: String? = nil) {
+        self.name = name
+        self.serial = serial
+        self.channel = channel
+        self.enabled = enabled
+        self.door = door
+        self.doorDescription = doorDescription
+        self.snapshotSeconds = snapshotSeconds
+        self.effectiveSnapshotSeconds = effectiveSnapshotSeconds
+        self.model = model
+    }
+}
+
+/// Chỉ cho biết secret đã đặt hay chưa; không bao giờ chứa giá trị.
+public struct SecretsInfo: Codable, Equatable, Sendable {
+    public var ezvizAppKey: String
+    public var ezvizAppKeyTail: String?
+    public var ezvizAppSecret: String
+    public var ezvizApiBase: String?
+    public var telegramBotToken: String
+    public var telegramChatId: String
+}
+
+/// `settings set` khi lỗi, `telegram-link`, `test-connection`.
+public struct CommandResult: Codable, Equatable, Sendable {
+    public var ok: Bool
+    public var field: String?
+    public var error: String?
+    public var changed: [String]?
+    public var apiBase: String?
+    public var cameras: [AccountCamera]?
+
+    public init(ok: Bool, field: String? = nil, error: String? = nil, changed: [String]? = nil,
+                apiBase: String? = nil, cameras: [AccountCamera]? = nil) {
+        self.ok = ok
+        self.field = field
+        self.error = error
+        self.changed = changed
+        self.apiBase = apiBase
+        self.cameras = cameras
+    }
+}
+
+public struct AccountCamera: Codable, Equatable, Identifiable, Sendable {
+    public var serial: String
+    public var name: String
+    public var model: String
+    public var online: Bool
+    public var encrypted: Bool
+    public var id: String { serial }
+}
+
+/// `migrate-launchagent --check`.
+public struct LaunchAgentStatus: Codable, Equatable, Sendable {
+    public var installed: Bool
+    public var loaded: Bool
+    public var running: Bool
+    public var helperApp: Bool
+
+    public var needsMigration: Bool { installed || loaded }
+}
+
+public struct MigrationResult: Codable, Equatable, Sendable {
+    public var ok: Bool
+    public var stopped: Bool?
+    public var backup: String?
+    public var helperAppRemoved: Bool?
+    public var error: String?
+}
+
+public enum JSONCoding {
+    public static func decoder() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }
+
+    public static func encoder() -> JSONEncoder {
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        e.outputFormatting = [.sortedKeys]
+        return e
+    }
+}

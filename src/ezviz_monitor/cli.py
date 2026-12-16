@@ -26,6 +26,7 @@ from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, EzvizError
 from ezviz_monitor.lock import LockHeld, ProcessLock, is_locked, read_pid
 from ezviz_monitor.logging_setup import redact, redact_url, setup_logging
+from ezviz_monitor.net import http_client
 
 log = logging.getLogger("ezviz_monitor")
 
@@ -85,6 +86,10 @@ def cmd_setup(args: argparse.Namespace) -> int:
 def cmd_install(args: argparse.Namespace) -> int:
     project = project_dir()
     config = load_config(project)
+    if launchd.gui_app_installed() and not getattr(args, "force", False):
+        print("✘ App EZVIZ Monitor đã được cài và tự quản lý việc giám sát. LaunchAgent sẽ tranh chạy với app.")
+        print("  Bật 'Mở khi đăng nhập' trong Settings của app thay thế, hoặc chạy lại với --force.")
+        return EXIT_ERROR
     since = datetime.now().astimezone()
     if launchd.is_loaded():
         launchd.stop()
@@ -162,7 +167,13 @@ def cmd_status(args: argparse.Namespace) -> int:
         "telegram_pending": state.outbox_count("pending"),
     }
     if args.json:
-        print(json.dumps(info, ensure_ascii=False, indent=2))
+        from ezviz_monitor.status_info import build_state
+
+        full = build_state(config, clock, state)
+        full.pop("type", None)
+        full.update({k: v for k, v in info.items() if k != "cameras"})
+        full["monitoring_pid"] = pid
+        print(json.dumps(full, ensure_ascii=False, indent=2))
         return EXIT_OK
     poll_text = hm(parse_iso(last_poll)) if last_poll else "chưa có"
     print(
@@ -246,7 +257,7 @@ def cmd_probe_capture(args: argparse.Namespace) -> int:
         print(f"✘ Chụp ảnh không được: {exc}")
         return EXIT_PROBE
     out = Path(tempfile.mkdtemp(prefix="ezviz-probe-")) / f"{camera.name}-{clock.now():%Y-%m-%d_%H-%M-%S}.jpg"
-    with httpx.Client(timeout=60, follow_redirects=True) as http:
+    with http_client(timeout=60, follow_redirects=True) as http:
         response = http.get(url)
     if response.status_code != 200 or not response.content:
         print(f"✘ Tải ảnh lỗi HTTP {response.status_code}")
@@ -408,6 +419,62 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from ezviz_monitor import serve
+
+    return serve.main(project_dir())
+
+
+def _print_json(data: Any) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def cmd_settings(args: argparse.Namespace) -> int:
+    from ezviz_monitor.app import open_state
+    from ezviz_monitor.settings_io import SettingsError, settings_get, settings_set
+
+    project = project_dir()
+    if args.action == "get":
+        _print_json(settings_get(project, open_state(SystemClock())))
+        return EXIT_OK
+    raw = sys.stdin.read()
+    try:
+        changes = json.loads(raw or "{}")
+        _print_json(settings_set(project, changes))
+        return EXIT_OK
+    except json.JSONDecodeError:
+        _print_json({"ok": False, "field": "settings", "error": "đầu vào không phải JSON"})
+    except SettingsError as exc:
+        _print_json({"ok": False, "field": exc.field, "error": exc.message})
+    return EXIT_CONFIG
+
+
+def cmd_test_connection(args: argparse.Namespace) -> int:
+    from ezviz_monitor.settings_io import test_connection
+
+    result = test_connection(project_dir())
+    _print_json(result)
+    return EXIT_OK if result["ok"] else EXIT_ERROR
+
+
+def cmd_telegram_link(args: argparse.Namespace) -> int:
+    from ezviz_monitor.settings_io import telegram_link
+
+    result = telegram_link(project_dir())
+    _print_json(result)
+    return EXIT_OK if result["ok"] else EXIT_ERROR
+
+
+def cmd_migrate_launchagent(args: argparse.Namespace) -> int:
+    status = launchd.launchagent_status()
+    if args.check:
+        _print_json(status)
+        return EXIT_OK
+    result = launchd.migrate_launchagent(state_dir() / "migrated")
+    _print_json(result)
+    return EXIT_OK if result["ok"] else EXIT_ERROR
+
+
 def cmd_not_yet(args: argparse.Namespace) -> int:
     print(f"Lệnh '{args.command}' chưa hỗ trợ trong phiên bản này.")
     return EXIT_ERROR
@@ -434,12 +501,14 @@ def build_parser() -> argparse.ArgumentParser:
         ("start", cmd_start, "Bật tiến trình nền"),
         ("stop", cmd_stop, "Tắt tiến trình nền"),
         ("restart", cmd_restart, "Khởi động lại tiến trình nền"),
-        ("install", cmd_install, "Cài LaunchAgent và kiểm tra quyền ghi"),
         ("uninstall", cmd_uninstall, "Gỡ LaunchAgent (giữ dữ liệu)"),
         ("cameras", cmd_cameras, "Liệt kê toàn bộ camera trong tài khoản"),
         ("test-notify", cmd_test_notify, "Gửi thông báo thử"),
     ):
         sub.add_parser(name, help=text).set_defaults(func=func)
+    p = sub.add_parser("install", help="Cài LaunchAgent và kiểm tra quyền ghi (không dùng khi đã có app macOS)")
+    p.add_argument("--force", action="store_true", help="Vẫn cài dù app macOS đã được cài")
+    p.set_defaults(func=cmd_install)
     p = sub.add_parser("alarms", help="In sự kiện từ cloud")
     p.add_argument("--camera", required=True)
     p.add_argument("--since", default="2h")
@@ -462,6 +531,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_cleanup)
     sub.add_parser("validate-data", help="Kiểm tra thư mục dữ liệu").set_defaults(func=cmd_validate_data)
+    # Dùng cho app macOS (specs/002-macos-app/contracts/ipc.md).
+    sub.add_parser("serve", help="Chạy giám sát cho app macOS (JSON Lines qua stdin/stdout)").set_defaults(
+        func=cmd_serve)
+    p = sub.add_parser("settings", help="Đọc/ghi cấu hình dạng JSON (ghi: JSON qua stdin)")
+    p.add_argument("action", choices=["get", "set"])
+    p.set_defaults(func=cmd_settings)
+    sub.add_parser("test-connection", help="Kiểm tra kết nối EZVIZ, in JSON").set_defaults(func=cmd_test_connection)
+    sub.add_parser("telegram-link", help="Lấy chat ID Telegram và gửi tin thử, in JSON").set_defaults(
+        func=cmd_telegram_link)
+    p = sub.add_parser("migrate-launchagent", help="Gỡ LaunchAgent cũ để chuyển sang app macOS")
+    p.add_argument("--check", action="store_true", help="Chỉ in trạng thái, không thay đổi gì")
+    p.set_defaults(func=cmd_migrate_launchagent)
     return parser
 
 

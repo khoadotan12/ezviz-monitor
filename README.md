@@ -2,7 +2,7 @@
 
 Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVIZ Open Platform (cloud) và lưu thành một thư mục để đưa cho ChatGPT phân tích: đếm khách vào quán buổi sáng, xem lại các bất thường ngoài giờ.
 
-> **Trạng thái**: đã có bản MVP (thiết lập, bắt kịp sự kiện, cảnh báo ngoài giờ, online/offline) trên nhánh `001-ezviz-monitor-export`. Chưa kiểm chứng với camera thật (Spike S0). Đã có thêm US6 (README cho ChatGPT, `validate-data`, dọn dữ liệu sau 30 ngày). Cắt clip, ảnh định kỳ và thẻ nhớ chưa làm.
+> **Trạng thái**: có app macOS **EZVIZ Monitor** (SwiftUI, icon trên Dock) quản lý giám sát, ảnh định kỳ trong giờ mở cửa, thư viện ảnh và nhật ký hoạt động. Backend Python giữ nguyên CLI để phát triển và gỡ lỗi. Cắt clip buổi sáng và thẻ nhớ chưa làm.
 
 ## Tool làm gì
 
@@ -31,12 +31,20 @@ Muốn phân tích thì kéo `README_for_ChatGPT.md`, `events.jsonl` và ảnh h
 - Một bot Telegram để nhận thông báo.
 - Các camera được theo dõi phải tắt mã hoá video.
 
-## Cài đặt và sử dụng (dự kiến, chưa chạy được)
+## App macOS
+
+```bash
+macos/scripts/build_app.sh
+```
+
+Lệnh trên tạo `build/EZVIZ Monitor.app` (kèm Python và backend). Kéo vào Applications rồi mở, chọn thư mục dự án có `config.toml` và `.env`. Build, cài đặt, chuyển từ LaunchAgent cũ và gỡ lỗi: [docs/macos-app.md](docs/macos-app.md).
+
+## Dòng lệnh (phát triển, gỡ lỗi)
 
 ```bash
 uv sync
 cp .env.example .env              # điền appKey/appSecret và thông tin bot Telegram
-uv run ezviz-monitor setup        # chọn camera, chọn camera cửa, gửi tin thử, bật tự chạy
+uv run ezviz-monitor setup        # chọn camera, chọn camera cửa, gửi tin thử
 uv run ezviz-monitor status       # xem tiến trình, camera, thẻ nhớ
 ```
 
@@ -59,6 +67,7 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 | [data-model.md](specs/001-ezviz-monitor-export/data-model.md) | Cấu hình, state DB, metadata, thuật toán cửa sổ clip |
 | [contracts/](specs/001-ezviz-monitor-export/contracts/) | Lệnh CLI, cấu hình, thư mục dữ liệu, thông báo, schema `events.jsonl` |
 | [tasks.md](specs/001-ezviz-monitor-export/tasks.md) | Danh sách task theo user story |
+| [specs/002-macos-app/](specs/002-macos-app/) | App macOS: spec, plan, giao thức app ↔ backend ([ipc.md](specs/002-macos-app/contracts/ipc.md)), tasks |
 
 ## Rủi ro đã biết
 

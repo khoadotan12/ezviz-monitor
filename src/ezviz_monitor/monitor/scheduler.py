@@ -103,8 +103,8 @@ class Scheduler:
             if self.on_api_error:
                 self.on_api_error(exc)
             return False
-        except Exception:
-            log.exception("Job %s lỗi; sẽ thử lại ở chu kỳ sau", job.name)
+        except Exception as exc:
+            log.exception("Job %s lỗi (%s: %s); sẽ thử lại ở chu kỳ sau", job.name, type(exc).__name__, exc)
             return True
         if job.api_backoff:
             job.api_backoff = timedelta()

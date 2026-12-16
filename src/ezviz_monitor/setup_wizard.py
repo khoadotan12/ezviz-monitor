@@ -27,6 +27,7 @@ from ezviz_monitor.config import (
 from ezviz_monitor.ezviz.client import Device, EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, EzvizError
 from ezviz_monitor.logging_setup import mask_tail, register_secret
+from ezviz_monitor.net import http_client
 from ezviz_monitor.notify.telegram import TelegramClient, TelegramConfigError, TelegramError
 
 SECTIONS = ("ezviz", "cameras", "telegram", "autostart")
@@ -87,7 +88,7 @@ class SetupWizard:
     ) -> None:
         self.project = project
         self.clock = clock or SystemClock()
-        self.http = http or httpx.Client(timeout=30, follow_redirects=True)
+        self.http = http or http_client(timeout=30, follow_redirects=True)
         self.input = input_fn
         self.getpass = getpass_fn
         self.out = out
@@ -344,6 +345,9 @@ class SetupWizard:
 
     def step_autostart(self) -> None:
         self.out("\n[6/6] Tự chạy khi đăng nhập Mac")
+        if getattr(self.launchd, "gui_app_installed", lambda: False)():
+            self.out("  App EZVIZ Monitor đã được cài: bật 'Mở khi đăng nhập' trong Settings của app (không dùng LaunchAgent).")
+            return
         if not self.yes("Bật tự chạy (LaunchAgent)?", default=True):
             self.result.missing.append("bật tự chạy (uv run ezviz-monitor install)")
             return

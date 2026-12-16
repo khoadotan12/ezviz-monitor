@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 TYPES = {"event", "scheduled", "video_clip", "status", "coverage"}
 WINDOWS = {"customer_count", "after_hours"}
-SOURCES = {"catchup", "live", "daily_job"}
+SOURCES = {"catchup", "live", "daily_job", "manual"}
 IMAGE_STATUSES = {"ok", "missing", "failed", "encrypted"}
 CLIP_STATUSES = {"ok", "failed", "encrypted"}
 STATUS_KINDS = {"online", "offline", "sd_ok", "sd_error", "no_sd", "removed_from_account", "capture_skipped"}

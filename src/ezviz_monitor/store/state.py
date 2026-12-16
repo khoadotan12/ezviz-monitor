@@ -26,7 +26,11 @@ CREATE TABLE IF NOT EXISTS camera_state (
     disk_ok INTEGER,
     last_sd_check_at TEXT,
     missing_from_account INTEGER NOT NULL DEFAULT 0,
-    encrypted INTEGER
+    encrypted INTEGER,
+    model TEXT,
+    last_capture_at TEXT,
+    last_capture_image TEXT,
+    last_capture_error TEXT
 );
 CREATE TABLE IF NOT EXISTS checkpoint (
     serial TEXT PRIMARY KEY,
@@ -68,7 +72,13 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 """
 
+ADDED_CAMERA_COLUMNS = ("model", "last_capture_at", "last_capture_image", "last_capture_error")
+
 CAMERA_STATE_FIELDS = {
+    "model",
+    "last_capture_at",
+    "last_capture_image",
+    "last_capture_error",
     "name",
     "online",
     "last_online_at",
@@ -109,6 +119,11 @@ class StateDB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.executescript(SCHEMA)
+        # State DB của bản 001 chưa có các cột này.
+        have = {row[1] for row in self.conn.execute("PRAGMA table_info(camera_state)")}
+        for column in ADDED_CAMERA_COLUMNS:
+            if column not in have:
+                self.conn.execute(f"ALTER TABLE camera_state ADD COLUMN {column} TEXT")
         self.conn.execute("INSERT OR IGNORE INTO meta (id, first_run_date) VALUES (1, ?)", (today,))
 
     def close(self) -> None:

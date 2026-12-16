@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from ezviz_monitor.logging_setup import register_secret
+from ezviz_monitor.net import http_client
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ class TelegramClient:
         register_secret(chat_id)
         self._token = token
         self.chat_id = chat_id
-        self.http = http or httpx.Client(timeout=30)
+        self.http = http or http_client(timeout=30)
 
     def _call(self, method: str, data: dict[str, Any] | None = None, files: Any = None) -> Any:
         url = f"{API}/bot{self._token}/{method}"

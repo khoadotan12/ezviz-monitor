@@ -16,6 +16,7 @@ from dotenv import dotenv_values
 from ezviz_monitor.logging_setup import register_secret
 
 DEFAULT_API_BASE = "https://open.ezvizlife.com"
+MIN_SNAPSHOT_SECONDS = 30
 CAMERA_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 
@@ -144,6 +145,12 @@ class Disk:
 
 
 @dataclass(frozen=True)
+class Notify:
+    macos: bool = True
+    telegram: bool = True
+
+
+@dataclass(frozen=True)
 class Camera:
     name: str
     serial: str
@@ -151,6 +158,13 @@ class Camera:
     door: bool = False
     door_description: str = ""
     enabled: bool = True
+    snapshot_seconds: int | None = None  # None = theo schedule.*; 0 = tắt chụp định kỳ
+
+    def snapshot_interval(self, schedule: "Schedule") -> int:
+        """Chu kỳ chụp định kỳ (giây) của camera này; 0 = tắt."""
+        if self.snapshot_seconds is not None:
+            return self.snapshot_seconds
+        return schedule.door_snapshot_seconds if self.door else schedule.snapshot_minutes * 60
 
 
 @dataclass(frozen=True)
@@ -163,6 +177,7 @@ class Config:
     customer: Customer = field(default_factory=Customer)
     clips: Clips = field(default_factory=Clips)
     disk: Disk = field(default_factory=Disk)
+    notify: Notify = field(default_factory=Notify)
     cameras: tuple[Camera, ...] = ()
 
     @property
@@ -284,6 +299,9 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         raise ConfigError("disk.min_free_gb", "phải là số ≥ 0")
     disk = Disk(min_free_gb=float(min_free))
 
+    n = _section(raw, "notify")
+    notify = Notify(macos=_bool(n, "macos", True, "notify.macos"), telegram=_bool(n, "telegram", True, "notify.telegram"))
+
     cams_raw = raw.get("cameras", [])
     if not isinstance(cams_raw, list) or not cams_raw:
         raise ConfigError("cameras", "cần ít nhất 1 camera [[cameras]]. Chạy: uv run ezviz-monitor setup")
@@ -307,6 +325,11 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         desc = cam.get("door_description", "")
         if not isinstance(desc, str):
             raise ConfigError(f"{p}.door_description", "phải là chuỗi")
+        snap = cam.get("snapshot_seconds")
+        if snap is not None:
+            snap = _int(cam, "snapshot_seconds", 0, f"{p}.snapshot_seconds", 0, 86400)
+            if 0 < snap < MIN_SNAPSHOT_SECONDS:
+                raise ConfigError(f"{p}.snapshot_seconds", f"phải là 0 (tắt) hoặc ≥ {MIN_SNAPSHOT_SECONDS}")
         names.add(name)
         serials.add(serial)
         cameras.append(
@@ -317,6 +340,7 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
                 door=_bool(cam, "door", False, f"{p}.door"),
                 door_description=desc,
                 enabled=_bool(cam, "enabled", True, f"{p}.enabled"),
+                snapshot_seconds=snap,
             )
         )
     enabled = [c for c in cameras if c.enabled]
@@ -337,6 +361,7 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         customer=customer,
         clips=clips,
         disk=disk,
+        notify=notify,
         cameras=tuple(cameras),
     )
 

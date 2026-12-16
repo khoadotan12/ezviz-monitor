@@ -12,6 +12,7 @@ from ezviz_monitor.clock import Clock
 from ezviz_monitor.config import Secrets
 from ezviz_monitor.ezviz.errors import EzvizError, RateLimitError, TokenExpired, error_for
 from ezviz_monitor.logging_setup import register_secret
+from ezviz_monitor.net import http_client
 
 log = logging.getLogger(__name__)
 
@@ -81,7 +82,7 @@ class EzvizClient:
         self.secrets = secrets
         self.tokens = tokens
         self.clock = clock
-        self.http = http or httpx.Client(timeout=30)
+        self.http = http or http_client(timeout=30)
         self._backoff_s = 0
         self._blocked_until_ms = 0
         register_secret(secrets.ezviz_app_key)

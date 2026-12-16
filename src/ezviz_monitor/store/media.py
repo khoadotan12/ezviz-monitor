@@ -7,11 +7,13 @@ import os
 import threading
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
 from ezviz_monitor.clock import file_stamp
 from ezviz_monitor.logging_setup import redact_url
+from ezviz_monitor.net import http_client
 
 log = logging.getLogger(__name__)
 
@@ -20,10 +22,18 @@ class DownloadError(Exception):
     pass
 
 
+def _blocked_by_proxy(response: httpx.Response) -> bool:
+    """403 do proxy công ty (Squid…) trả về, không phải do máy chủ EZVIZ."""
+    if response.status_code not in (403, 407):
+        return False
+    server = response.headers.get("server", "").lower()
+    return "x-squid-error" in response.headers or server.startswith("squid") or response.status_code == 407
+
+
 class MediaStore:
     def __init__(self, data_dir: Path, http: httpx.Client | None = None) -> None:
         self.data_dir = data_dir
-        self.http = http or httpx.Client(timeout=60, follow_redirects=True)
+        self.http = http or http_client(timeout=60, follow_redirects=True)
         self._lock = threading.Lock()
         self._reserved: set[Path] = set()
 
@@ -70,6 +80,11 @@ class MediaStore:
         try:
             with self.http.stream("GET", url) as response:
                 if response.status_code != 200:
+                    if _blocked_by_proxy(response):
+                        raise DownloadError(
+                            f"proxy của mạng đang dùng chặn máy chủ ảnh EZVIZ {urlsplit(url).netloc} "
+                            "(HTTP 403 từ proxy). Đổi sang mạng khác (wifi nhà, 4G) hoặc nhờ quản trị mạng mở cổng này"
+                        )
                     raise DownloadError(f"HTTP {response.status_code} khi tải {redact_url(url)}")
                 with open(part, "wb") as fh:
                     for chunk in response.iter_bytes():

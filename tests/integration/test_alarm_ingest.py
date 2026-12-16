@@ -25,12 +25,13 @@ def test_crash_between_append_and_seen_does_not_duplicate(make_app, cloud: FakeC
     def crash(*args, **kwargs):
         raise RuntimeError("tiến trình chết")
 
-    monkeypatch.setattr(app.state, "record_seen", crash)
-    try:
-        app.alarms.ingest(app.config.camera("H3C"), "live")
-    except RuntimeError:
-        pass
-    monkeypatch.undo()
+    # Chỉ hoàn tác bản vá này; monkeypatch.undo() sẽ gỡ cả biến môi trường cô lập state DB của test.
+    with monkeypatch.context() as patch:
+        patch.setattr(app.state, "record_seen", crash)
+        try:
+            app.alarms.ingest(app.config.camera("H3C"), "live")
+        except RuntimeError:
+            pass
     assert len(read_events(project)) == 1
     app2 = make_app()
     assert app2.alarms.ingest(app2.config.camera("H3C"), "live") == []

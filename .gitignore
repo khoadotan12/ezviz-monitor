@@ -16,3 +16,8 @@ __pycache__/
 # macOS và Claude Code (cấu hình cục bộ)
 .DS_Store
 .claude/settings.local.json
+
+# Build app macOS
+build/
+macos/.build/
+macos/.swiftpm/

@@ -19,6 +19,9 @@ from ezviz_monitor.monitor.health import HealthService
 from ezviz_monitor.monitor.modes import Modes
 from ezviz_monitor.monitor.retention import cleanup
 from ezviz_monitor.monitor.scheduler import Scheduler
+from ezviz_monitor.monitor.snapshots import TICK_SECONDS as SNAPSHOT_TICK_SECONDS
+from ezviz_monitor.monitor.snapshots import SnapshotService
+from ezviz_monitor.net import http_client
 from ezviz_monitor.notify.dispatcher import AbnormalGrouper, Dispatcher, Notification
 from ezviz_monitor.notify.macos import MacNotifier
 from ezviz_monitor.notify.telegram import TelegramClient
@@ -49,6 +52,7 @@ class App:
     alarms: AlarmService
     health: HealthService
     scheduler: Scheduler
+    snapshots: SnapshotService
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -64,7 +68,7 @@ def build_app(
     clock = clock or SystemClock()
     secrets = load_secrets(project)
     config = load_config(project)
-    http = http or httpx.Client(timeout=30, follow_redirects=True)
+    http = http or http_client(timeout=30, follow_redirects=True)
     state = open_state(clock)
     events = EventsLog(config.data_dir / "events.jsonl")
     media = MediaStore(config.data_dir, http)
@@ -75,7 +79,10 @@ def build_app(
         if secrets.telegram_configured
         else None
     )
-    dispatcher = Dispatcher(clock, state, config.data_dir, MacNotifier(mac_runner), telegram)
+    if not config.notify.telegram:
+        telegram = None
+    mac = MacNotifier(mac_runner) if config.notify.macos else SilentNotifier()
+    dispatcher = Dispatcher(clock, state, config.data_dir, mac, telegram)
     grouper = AbnormalGrouper(dispatcher, clock, config.abnormal.notify_group_seconds)
     alarms = AlarmService(config, client, state, events, media, modes, clock, dispatcher, grouper)
     health = HealthService(config, client, state, events, modes, clock, dispatcher)
@@ -86,8 +93,16 @@ def build_app(
         wake_threshold=timedelta(seconds=2 * config.schedule.alarm_poll_seconds),
         on_api_error=alert,
     )
+    snapshots = SnapshotService(config, client, state, events, media, modes, clock)
     return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
-               scheduler)
+               scheduler, snapshots)
+
+
+class SilentNotifier:
+    """Dùng khi tắt thông báo macOS trong Settings (`[notify] macos = false`)."""
+
+    def notify(self, title: str, body: str) -> bool:
+        return True
 
 
 class ApiAlert:
@@ -124,4 +139,5 @@ def register_jobs(app: App) -> None:
     s.add_job("retry_images", IMAGE_RETRY_SECONDS, app.alarms.retry_images, run_immediately=False)
     s.add_job("cleanup", CLEANUP_SECONDS, lambda: cleanup(app.events, app.config.data_dir, app.clock.now(),
                                                           app.config.retention_days))
+    s.add_job("snapshots", SNAPSHOT_TICK_SECONDS, app.snapshots.tick)
     s.on_wake(app.alarms.catchup)

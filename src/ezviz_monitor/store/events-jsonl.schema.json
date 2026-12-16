@@ -14,7 +14,7 @@
     "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "window": { "enum": ["customer_count", "after_hours"] },
     "abnormal": { "type": "boolean" },
-    "source": { "enum": ["catchup", "live", "daily_job"] },
+    "source": { "enum": ["catchup", "live", "daily_job", "manual"] },
     "camera_online": { "type": ["boolean", "null"] },
 
     "event_type": { "type": "integer" },

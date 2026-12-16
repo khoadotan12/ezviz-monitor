@@ -200,3 +200,78 @@ def diagnose(log_dir: Path) -> PermissionCheck:
         f"Chưa thấy tiến trình nền ghi heartbeat sau {HEARTBEAT_TIMEOUT} giây. Lỗi gần nhất: {last}\n"
         f"Xem log: {err_log} và {log_dir / 'ezviz-monitor.log'}",
     )
+
+
+# ---------------------------------------------------------------- chuyển sang app macOS (002 FR-108)
+
+GUI_BUNDLE_ID = "com.local.ezviz-monitor.app"
+
+
+def is_helper_app(path: Path) -> bool:
+    """True chỉ khi `path` đúng là app phụ do lệnh setup/install của bản 001 tạo (mở thư mục dữ liệu)."""
+    info_path = path / "Contents/Info.plist"
+    exe = path / "Contents/MacOS/ezviz-monitor"
+    try:
+        info = plistlib.loads(info_path.read_bytes())
+        script = exe.read_text(encoding="utf-8")
+    except (OSError, plistlib.InvalidFileException, UnicodeDecodeError):
+        return False
+    return (
+        info.get("CFBundleIdentifier") == LABEL
+        and info.get("CFBundleExecutable") == "ezviz-monitor"
+        and script.startswith("#!/bin/sh")
+        and "/usr/bin/open" in script
+        and len(script) < 512
+    )
+
+
+def launchagent_status() -> dict:
+    return {
+        "installed": plist_path().exists(),
+        "loaded": is_loaded(),
+        "running": is_running(),
+        "helper_app": is_helper_app(app_bundle_path()),
+    }
+
+
+def migrate_launchagent(backup_dir: Path, wait_seconds: float = 10.0) -> dict:
+    """Gỡ LaunchAgent cũ để nó không tranh chạy với app hay tự khởi động lại giám sát.
+
+    Không đụng `.env`, `config.toml`, `data/`. Plist được chuyển (không xoá) ra ngoài `~/Library/LaunchAgents`.
+    """
+    import time as _time
+    from datetime import datetime as _dt
+
+    result: dict = {"ok": True, "stopped": False, "backup": None, "helper_app_removed": False}
+    if is_loaded():
+        _launchctl("bootout", f"{_domain()}/{LABEL}")
+        deadline = _time.monotonic() + wait_seconds
+        while is_loaded() and _time.monotonic() < deadline:
+            _time.sleep(0.2)
+        result["stopped"] = not is_loaded()
+        if is_loaded():
+            result["ok"] = False
+            result["error"] = "launchctl chưa gỡ được LaunchAgent; thử lại hoặc đăng xuất rồi đăng nhập lại"
+            return result
+    path = plist_path()
+    if path.exists():
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        dest = backup_dir / f"{LABEL}.{_dt.now():%Y%m%d-%H%M%S}.plist.bak"
+        shutil.move(str(path), dest)
+        result["backup"] = str(dest)
+    if is_helper_app(app_bundle_path()):
+        remove_app_bundle()
+        result["helper_app_removed"] = True
+    return result
+
+
+def gui_app_installed() -> bool:
+    """App macOS (002) đã được cài trong /Applications hoặc ~/Applications chưa."""
+    for root in (Path("/Applications"), Path.home() / "Applications"):
+        info = root / f"{APP_NAME}.app/Contents/Info.plist"
+        try:
+            if plistlib.loads(info.read_bytes()).get("CFBundleIdentifier") == GUI_BUNDLE_ID:
+                return True
+        except (OSError, plistlib.InvalidFileException):
+            continue
+    return False
