@@ -1,0 +1,39 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "page": {
+    "total": 2,
+    "page": 0,
+    "size": 50
+  },
+  "data": [
+    {
+      "alarmId": "A1001",
+      "alarmName": "Motion detection",
+      "alarmType": 10002,
+      "alarmTime": 1797265865000,
+      "channelNo": 1,
+      "isEncrypt": 0,
+      "isChecked": 0,
+      "recState": 0,
+      "preTime": 5,
+      "delayTime": 10,
+      "deviceSerial": "SERIALH3C",
+      "alarmPicUrl": "https://pics.example/A1001.jpg?Expires=1797300000&token=PICTOKEN123"
+    },
+    {
+      "alarmId": "A1002",
+      "alarmName": "Human detection",
+      "alarmType": 10010,
+      "alarmTime": 1797265925000,
+      "channelNo": 1,
+      "isEncrypt": 1,
+      "isChecked": 0,
+      "recState": 0,
+      "preTime": 5,
+      "delayTime": 10,
+      "deviceSerial": "SERIALH3C",
+      "alarmPicUrl": "https://pics.example/A1002.jpg?isEncrypted=1&token=PICTOKEN123"
+    }
+  ]
+}

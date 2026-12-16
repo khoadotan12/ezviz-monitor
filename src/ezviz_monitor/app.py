@@ -1,0 +1,123 @@
+"""Nối các thành phần lại với nhau; dùng chung cho lệnh `run` và cho test tích hợp."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Callable
+
+import httpx
+
+from ezviz_monitor.clock import Clock, SystemClock, date_str
+from ezviz_monitor.config import Config, Secrets, load_config, load_secrets, state_dir
+from ezviz_monitor.ezviz.client import EzvizClient
+from ezviz_monitor.ezviz.errors import AuthError
+from ezviz_monitor.monitor.alarms import AlarmService
+from ezviz_monitor.monitor.health import HealthService
+from ezviz_monitor.monitor.modes import Modes
+from ezviz_monitor.monitor.scheduler import Scheduler
+from ezviz_monitor.notify.dispatcher import AbnormalGrouper, Dispatcher, Notification
+from ezviz_monitor.notify.macos import MacNotifier
+from ezviz_monitor.notify.telegram import TelegramClient
+from ezviz_monitor.store.events_log import EventsLog
+from ezviz_monitor.store.media import MediaStore
+from ezviz_monitor.store.state import StateDB
+
+log = logging.getLogger(__name__)
+
+OUTBOX_FLUSH_SECONDS = 30
+GROUP_FLUSH_SECONDS = 5
+IMAGE_RETRY_SECONDS = 600
+
+
+@dataclass
+class App:
+    config: Config
+    secrets: Secrets
+    clock: Clock
+    state: StateDB
+    events: EventsLog
+    media: MediaStore
+    modes: Modes
+    client: EzvizClient
+    dispatcher: Dispatcher
+    grouper: AbnormalGrouper
+    alarms: AlarmService
+    health: HealthService
+    scheduler: Scheduler
+
+
+def open_state(clock: Clock) -> StateDB:
+    return StateDB(state_dir() / "state.db", today=date_str(clock.now()))
+
+
+def build_app(
+    project: Path,
+    clock: Clock | None = None,
+    http: httpx.Client | None = None,
+    mac_runner: Callable[..., object] | None = None,
+) -> App:
+    clock = clock or SystemClock()
+    secrets = load_secrets(project)
+    config = load_config(project)
+    http = http or httpx.Client(timeout=30, follow_redirects=True)
+    state = open_state(clock)
+    events = EventsLog(config.data_dir / "events.jsonl")
+    media = MediaStore(config.data_dir, http)
+    modes = Modes(config)
+    client = EzvizClient(secrets, state, clock, http)
+    telegram = (
+        TelegramClient(secrets.telegram_bot_token, secrets.telegram_chat_id, http)
+        if secrets.telegram_configured
+        else None
+    )
+    dispatcher = Dispatcher(clock, state, config.data_dir, MacNotifier(mac_runner), telegram)
+    grouper = AbnormalGrouper(dispatcher, clock, config.abnormal.notify_group_seconds)
+    alarms = AlarmService(config, client, state, events, media, modes, clock, dispatcher, grouper)
+    health = HealthService(config, client, state, events, modes, clock, dispatcher)
+    alert = ApiAlert(dispatcher)
+    scheduler = Scheduler(
+        clock,
+        config.data_dir,
+        wake_threshold=timedelta(seconds=2 * config.schedule.alarm_poll_seconds),
+        on_api_error=alert,
+    )
+    return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
+               scheduler)
+
+
+class ApiAlert:
+    """Báo 1 tin khi gặp lỗi xác thực hoặc giới hạn gọi, và 1 tin khi hết lỗi (FR-014, R8)."""
+
+    def __init__(self, dispatcher: Dispatcher) -> None:
+        self.dispatcher = dispatcher
+        self.active = False
+
+    def __call__(self, exc: Exception | None) -> None:
+        if exc is not None and not self.active:
+            self.active = True
+            kind = "xác thực" if isinstance(exc, AuthError) else "giới hạn lượt gọi"
+            self.dispatcher.send(
+                Notification(
+                    title=f"⚠️ EZVIZ báo lỗi {kind}",
+                    body=f"{exc}. Tool tạm giãn chu kỳ gọi API tới 15 phút.",
+                )
+            )
+        elif exc is None and self.active:
+            self.active = False
+            self.dispatcher.send(Notification(title="✅ EZVIZ hoạt động lại bình thường"))
+
+
+def register_jobs(app: App) -> None:
+    """Đăng ký các job của lệnh `run` (T037, T056, T065)."""
+    s = app.scheduler
+    sched = app.config.schedule
+    s.add_job("flush_outbox", OUTBOX_FLUSH_SECONDS, app.dispatcher.flush_outbox)
+    # Bắt kịp chạy trước vòng lặp, nên poll đầu tiên chờ 1 chu kỳ.
+    s.add_job("poll_alarms", sched.alarm_poll_seconds, app.alarms.poll, skip_on_wake=True, run_immediately=False)
+    s.add_job("check_online", sched.status_poll_seconds, app.health.check_online)
+    s.add_job("flush_groups", GROUP_FLUSH_SECONDS, app.grouper.flush)
+    s.add_job("retry_images", IMAGE_RETRY_SECONDS, app.alarms.retry_images, run_immediately=False)
+    s.on_wake(app.alarms.catchup)

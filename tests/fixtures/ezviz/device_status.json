@@ -1,0 +1,16 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "data": {
+    "privacyStatus": 0,
+    "pirStatus": 1,
+    "alarmSoundMode": 0,
+    "battryStatus": -1,
+    "lockSignal": -1,
+    "diskNum": 1,
+    "diskState": "0",
+    "cloudStatus": -2,
+    "nvrDiskNum": -1,
+    "nvrDiskState": ""
+  }
+}

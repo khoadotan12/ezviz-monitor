@@ -1,0 +1,32 @@
+[project]
+name = "ezviz-monitor"
+version = "0.1.0"
+description = "Thu thập dữ liệu camera EZVIZ (sự kiện, ảnh, clip) cho phân tích bằng ChatGPT"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "tomli-w>=1.0",
+]
+
+[project.scripts]
+ezviz-monitor = "ezviz_monitor.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "respx>=0.21",
+    "jsonschema>=4.21",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ezviz_monitor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

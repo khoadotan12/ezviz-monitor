@@ -1,0 +1,7 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "data": {
+    "picUrl": "https://pics.example/capture.jpg?token=PICTOKEN123"
+  }
+}

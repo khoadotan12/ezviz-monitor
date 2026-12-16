@@ -1,0 +1,29 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "page": {
+    "total": 2,
+    "page": 0,
+    "size": 50
+  },
+  "data": [
+    {
+      "deviceSerial": "SERIALC6N",
+      "deviceName": "Cửa trước",
+      "deviceType": "CS-C6N",
+      "status": 1,
+      "defence": 0,
+      "deviceVersion": "V5.3",
+      "isEncrypt": 0
+    },
+    {
+      "deviceSerial": "SERIALH3C",
+      "deviceName": "Quầy thu ngân",
+      "deviceType": "CS-H3C",
+      "status": 1,
+      "defence": 0,
+      "deviceVersion": "V5.3",
+      "isEncrypt": 1
+    }
+  ]
+}

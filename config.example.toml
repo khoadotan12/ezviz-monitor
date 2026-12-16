@@ -1,0 +1,45 @@
+# Thư mục dữ liệu đưa cho ChatGPT. Tương đối với thư mục dự án.
+data_dir = "data"
+retention_days = 30
+
+[schedule]
+open_start = "06:00"          # giờ mở cửa = khung đếm khách
+open_end = "12:00"
+daily_job_delay_minutes = 15  # chờ sau open_end rồi mới cắt clip và gửi tổng kết
+alarm_poll_seconds = 60
+status_poll_seconds = 120
+sd_check_hours = 6
+snapshot_minutes = 15         # chỉ trong giờ mở cửa
+door_snapshot_seconds = 60    # camera cửa; 0 = tắt; tối thiểu 30
+
+[abnormal]                    # ngoài giờ mở cửa
+alarm_types = "all"           # hoặc danh sách mã, vd [10002, 10014]
+notify_group_seconds = 60
+
+[customer]
+person_alarm_types = "all"    # Spike S0-2 sẽ điền mã "phát hiện người"
+
+[clips]                       # thử nghiệm
+enabled = false               # bật sau khi `probe-playback` đạt
+pre_seconds = 5
+post_seconds = 10
+merge_gap_seconds = 10
+max_seconds = 60
+max_concurrent = 2            # S0-4 thử 2 luồng; không được thì đặt 1
+height = 720
+fps = 10
+keep_source = false
+
+[disk]
+min_free_gb = 5
+
+[[cameras]]
+name = "C6N"
+serial = "XXXXXXXXX"
+channel = 1
+door = true
+door_description = "Cửa chính, camera nhìn từ trong ra ngoài"
+
+[[cameras]]
+name = "H3C"
+serial = "YYYYYYYYY"

@@ -1,0 +1,9 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "data": {
+    "id": "1",
+    "url": "https://open.ezvizlife.com/v3/openlive/SERIALC6N_1_2.m3u8?expire=1797300000&id=1&t=LIVETOKEN",
+    "expireTime": "2026-12-16 10:00:00"
+  }
+}

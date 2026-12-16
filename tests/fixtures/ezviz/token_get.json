@@ -1,0 +1,9 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "data": {
+    "accessToken": "at.FAKEACCESSTOKEN0001",
+    "expireTime": 1797000000000,
+    "areaDomain": "https://isgpopen.ezvizlife.com"
+  }
+}

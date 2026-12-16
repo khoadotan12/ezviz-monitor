@@ -1,0 +1,12 @@
+{
+  "code": "200",
+  "msg": "Operation succeeded",
+  "data": {
+    "deviceSerial": "SERIALC6N",
+    "deviceName": "Cửa trước",
+    "model": "CS-C6N",
+    "status": 1,
+    "defence": 0,
+    "isEncrypt": 0
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "10001": {
+    "code": "10001",
+    "msg": "Parameter error"
+  },
+  "10002": {
+    "code": "10002",
+    "msg": "accessToken expired"
+  },
+  "10005": {
+    "code": "10005",
+    "msg": "appKey abnormal"
+  },
+  "10006": {
+    "code": "10006",
+    "msg": "IP limited"
+  },
+  "10007": {
+    "code": "10007",
+    "msg": "Exceed call limit"
+  },
+  "10017": {
+    "code": "10017",
+    "msg": "appKey not exist"
+  },
+  "10029": {
+    "code": "10029",
+    "msg": "Call frequency limited"
+  },
+  "10030": {
+    "code": "10030",
+    "msg": "appKey and appSecret mismatch"
+  },
+  "10051": {
+    "code": "10051",
+    "msg": "No permission"
+  },
+  "20007": {
+    "code": "20007",
+    "msg": "Device offline"
+  },
+  "20008": {
+    "code": "20008",
+    "msg": "Device response timeout"
+  },
+  "60017": {
+    "code": "60017",
+    "msg": "Capture failed"
+  },
+  "60048": {
+    "code": "60048",
+    "msg": "Bandwidth limited"
+  },
+  "49999": {
+    "code": "49999",
+    "msg": "Data error"
+  }
+}
