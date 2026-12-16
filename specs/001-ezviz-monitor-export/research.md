@@ -87,13 +87,14 @@ Nguồn chính là tài liệu chính thức của EZVIZ Open Platform. Bản HT
   1. Hết giờ mở cửa, lấy các sự kiện "người" của camera cửa trong khung giờ.
   2. Tính cửa sổ clip: `[t − 5s, t + 10s]`, gộp các cửa sổ cách nhau dưới 10 giây, mỗi clip tối đa 60 giây (FR-030a).
   3. Với mỗi cửa sổ: lấy URL phát lại HLS/FLV `type=2` có `startTime`/`stopTime` đúng cửa sổ, rồi ghi bằng `ffmpeg` (`-t <duration>`). Sau đó nén lại 720p, 10 fps, H.264, bỏ tiếng: `-vf scale=-2:720,fps=10 -c:v libx264 -crf 28 -an`.
-  4. Mỗi lần chỉ tải 1 clip, cấu hình được tối đa 2, vì gói miễn phí giới hạn 3 kênh đồng thời và băng thông 1 Mbps.
+  4. Mặc định tải 2 clip cùng lúc (`clips.max_concurrent = 2`), không quá 2 vì gói miễn phí giới hạn 3 kênh đồng thời và băng thông 1 Mbps. Spike S0-4 thử 2 luồng cùng lúc; không được thì đặt 1.
+  5. Chạy lại một ngày chỉ cắt phần chưa có clip, nên không có clip chồng nhau (data-model §6).
 - **Nguồn cloud (FR-029)**: nếu camera có gói lưu trữ cloud (`cloudStatus = 1` từ `device/status/get`), `probe-playback` thử thêm `type=3` (phát lại từ cloud) với cùng cách ghi. Ưu tiên thẻ nhớ vì không phụ thuộc gói trả phí.
 - **Cổng quyết định (Spike S0-4)**: lệnh `probe-playback` thử tải 1 phút phát lại từ camera cửa.
   - **Thành công**: bật tính năng clip mặc định.
   - **Thất bại**: `clips.enabled = false`. Tool tự chuyển sang dữ liệu dự phòng (ảnh sự kiện và ảnh định kỳ, FR-032), ghi lý do vào `coverage` và báo một lần.
   - Phương án thay thế **chưa đưa vào plan**: ghi live stream (`type=1`) liên tục trong giờ mở cửa khi Mac mở, rồi cắt clip từ bộ đệm. Lý do: tốn băng thông (~2–3 GB/ngày), có thể tốn phí lưu lượng (0,4 USD/GB vượt hạn mức), và chỉ chạy khi Mac mở từ 6h. Nếu S0-4 thất bại, phải hỏi người dùng trước khi làm.
-- **Thời gian xử lý**: phát lại có thể chạy ở tốc độ thực (1x). 40 clip × ~20 giây chỉ mất khoảng 15 phút, đạt mục tiêu 30 phút (SC-010). SC-010 chỉ cam kết cho ngày có ≤ 80 clip; ngày đông hơn có thể vượt 30 phút. Tool xử lý clip theo thứ tự thời gian, chạy tiếp ở nền, và ghi tiến độ vào `status`.
+- **Thời gian xử lý**: phát lại chạy ở tốc độ thực (1x). Mỗi clip tốn thời lượng của nó (trung bình ~20 giây) cộng thời gian lấy URL, chờ stream và nén lại (ước tính ~5 giây; S0-4 đo thật). 80 clip × ~25 giây ≈ 33 phút nếu chạy 1 luồng, vượt SC-010; chạy 2 luồng còn khoảng 17 phút, nên mặc định là 2 luồng. Nếu S0-4 cho thấy chỉ chạy được 1 luồng, ghi số clip tối đa xử lý được trong 30 phút vào bảng Spike S0 và hỏi người dùng có hạ ngưỡng SC-010 không. SC-010 chỉ cam kết cho ngày có ≤ 80 clip; ngày đông hơn có thể vượt 30 phút. Tool xử lý clip theo thứ tự thời gian, chạy tiếp ở nền, và ghi tiến độ vào `status`.
 
 ## R8. Quota, gói developer, giới hạn
 
@@ -117,10 +118,13 @@ Nguồn chính là tài liệu chính thức của EZVIZ Open Platform. Bản HT
   - Chạy nền bằng **LaunchAgent** `~/Library/LaunchAgents/com.local.ezviz-monitor.plist` với `RunAtLoad=true` (FR-001), `KeepAlive=true` + `ThrottleInterval=30` (FR-003), `WorkingDirectory` là thư mục dự án, và `PATH` có `/opt/homebrew/bin` để gọi được `ffmpeg`.
   - `start`/`stop` dùng `launchctl bootstrap|bootout gui/<uid>`; `install`/`uninstall` tạo hoặc xoá plist (FR-038).
 - **Một tiến trình** (FR-004): dùng `fcntl.flock` trên file lock trong thư mục state. Tiến trình thứ hai thoát với mã 4.
-- **Ngủ/thức** (FR-002): vòng lặp dựa trên giờ thật. Sau khi thức, các job đến hạn chạy ngay. Alarm bắt kịp từ checkpoint, nên không cần bắt sự kiện sleep/wake.
+- **Ngủ/thức và mất mạng** (FR-002):
+  - Vòng lặp dựa trên giờ thật. Tick cách tick trước quá 2 lần `alarm_poll_seconds` nghĩa là Mac vừa thức dậy.
+  - Khi thức dậy: chạy bắt kịp trước, bỏ lượt poll của tick đó, rồi mới chạy các job quá hạn khác. Nếu poll chạy trước, sự kiện qua đêm bị coi là sự kiện mới (`source: "live"`) và mỗi camera nhận tin riêng thay vì 1 tin tổng hợp.
+  - Mất mạng lâu (poll lỗi liên tục) cũng xử lý giống vậy: `checkpoint.last_poll_at` cũ hơn 2 chu kỳ poll thì lượt poll kế tiếp chạy như bắt kịp.
 - **Rủi ro quyền macOS (TCC)**:
   - Thư mục dự án nằm trong `~/Documents`. Tiến trình do launchd chạy có thể bị chặn đọc/ghi `~/Documents` mà không hiện hỏi.
-  - **Mitigation**: `install` chạy agent rồi kiểm tra file heartbeat trong thư mục dữ liệu.
+  - **Mitigation**: `run` ghi `<data_dir>/.heartbeat` ngay khi khởi động (trước bắt kịp) và mỗi phút sau đó. `install` chạy agent rồi chờ heartbeat tối đa 90 giây. Không thấy thì đọc log stderr của agent: có lỗi `Operation not permitted` mới kết luận là thiếu quyền; lỗi khác thì in đúng lỗi đó và đường dẫn log.
   - Nếu bị chặn, in hướng dẫn cấp quyền *Full Disk Access* (hoặc *Files and Folders → Documents*) cho đúng file python trong `.venv`, kèm đường dẫn cụ thể.
 - **Alternatives**:
   - Swift menu-bar app: đẹp hơn nhưng lâu hơn, để sau.
@@ -149,7 +153,7 @@ Nguồn chính là tài liệu chính thức của EZVIZ Open Platform. Bản HT
   - **macOS**: `osascript -e 'display notification ...'`, có sẵn trên máy, không cần cài thêm.
   - **Telegram**: gọi thẳng Bot API bằng `httpx`: `sendMessage`, `sendPhoto`, và `sendMediaGroup` (tối đa 10 ảnh) cho tin tổng hợp.
   - Mỗi thông báo **gửi cả hai kênh** (FR-016).
-  - Tin Telegram đi qua **outbox** trong SQLite: thất bại thì thử lại với backoff trong tối đa 24 giờ. Tin quá hạn được gộp thành 1 tin "N thông báo chưa gửi được" khi Telegram gửi lại được, nên không tin nào bị bỏ im lặng.
+  - Tin Telegram được **gửi ngay**; gửi lỗi mới vào **outbox** trong SQLite và thử lại với backoff trong tối đa 24 giờ. Job `flush_outbox` chạy từ phần lõi của `run`, nên `test-notify` (US1) và tin tổng hợp (US2) gửi được thật trước khi làm US3. Tin quá hạn được gộp thành 1 tin "N thông báo chưa gửi được" khi Telegram gửi lại được, nên không tin nào bị bỏ im lặng.
 - **Gộp tin** (FR-015):
   - Lúc bắt kịp: 1 tin tổng hợp cho mỗi lần khởi động, kèm tối đa 10 ảnh.
   - Lúc chạy: sự kiện bất thường đầu tiên gửi ngay; các sự kiện tiếp theo của cùng camera trong 60 giây gộp thành 1 tin gửi sau.
@@ -160,7 +164,7 @@ Nguồn chính là tài liệu chính thức của EZVIZ Open Platform. Bản HT
 - **Decision**:
   - Chế độ được xác định theo **giờ xảy ra sự kiện**, không theo giờ tool xử lý. Ví dụ: sự kiện lúc 07:10 được bắt kịp lúc 14:00 vẫn là `customer_count` và không tạo thông báo.
   - Giờ mở cửa: `open_start ≤ t < open_end`, theo giờ địa phương của Mac.
-  - Việc xử lý buổi sáng (cắt clip, ghi `coverage`) bắt đầu khi `now ≥ open_end + daily_job_delay_minutes` (mặc định 15 phút, để chờ sự kiện của những phút cuối lên cloud trễ) và ngày đó chưa xử lý. Tin tổng kết (FR-040) gửi khi cắt clip xong, hoặc sau 30 phút với số liệu hiện có, ghi rõ còn bao nhiêu clip đang xử lý. Tool đánh dấu từng ngày trong state, xử lý tối đa 7 ngày gần nhất và không xử lý ngày trước lần chạy đầu.
+  - Việc xử lý buổi sáng (cắt clip, ghi `coverage`) bắt đầu khi `now ≥ open_end + daily_job_delay_minutes` (mặc định 15 phút, để chờ sự kiện của những phút cuối lên cloud trễ) và ngày đó chưa xử lý. Tin tổng kết (FR-040) gửi khi cắt clip xong, hoặc sau 30 phút với số liệu hiện có, ghi rõ còn bao nhiêu clip đang xử lý. Tool đánh dấu từng ngày trong state, xử lý tối đa 7 ngày gần nhất và không xử lý ngày trước lần chạy đầu. Lượt cắt clip chưa xong (`partial`, hoặc `running` còn sót do tiến trình bị dừng) được thử lại tối đa 3 lần, cách nhau 30 phút.
 
 ## R13. Bảo mật log
 

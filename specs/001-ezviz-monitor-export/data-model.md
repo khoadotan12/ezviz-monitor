@@ -47,7 +47,7 @@ Dữ liệu chia ở 3 nơi, ứng với 3 mức độ nhạy cảm:
 | `clips.pre_seconds` / `post_seconds` | int | 5 / 10 | ≥ 0 |
 | `clips.merge_gap_seconds` | int | 10 | ≥ 0 |
 | `clips.max_seconds` | int | 60 | 10–300 |
-| `clips.max_concurrent` | int | 1 | 1–2 (gói miễn phí có 3 kênh) |
+| `clips.max_concurrent` | int | 2 | 1–2 (gói miễn phí có 3 kênh). S0-4 thử 2 luồng; không được thì đặt 1 (R7) |
 | `clips.height` / `fps` | int | 720 / 10 | |
 | `clips.keep_source` | bool | false | FR-031 |
 | `disk.min_free_gb` | float | 5 | Cảnh báo ổ đĩa sắp đầy |
@@ -57,7 +57,7 @@ Dữ liệu chia ở 3 nơi, ứng với 3 mức độ nhạy cảm:
 
 | Trường | Kiểu | Ràng buộc |
 |--------|------|-----------|
-| `name` | str | Duy nhất. Chỉ gồm `[A-Za-z0-9_-]`, dài 1–32. Dùng làm tên thư mục |
+| `name` | str | Duy nhất. Chỉ gồm `[A-Za-z0-9_-]`, dài 1–32. Dùng làm tên thư mục. Tên mặc định khi thiết lập (FR-035): lấy tên trong app, bỏ dấu tiếng Việt (`đ` → `d`), khoảng trắng → `_`, bỏ ký tự khác, cắt còn 32 ký tự; rỗng thì dùng model, rồi đến 4 ký tự cuối của serial; trùng thì thêm `_2`, `_3` |
 | `serial` | str | Duy nhất. Phải có trong `device/list` của tài khoản khi thiết lập |
 | `channel` | int | Mặc định 1 |
 | `door` | bool | Trong các camera `enabled = true`, có **đúng 1 camera** `door = true` (FR-024) |
@@ -97,7 +97,7 @@ NULL ──(poll)──▶ 1 / 0          (lần đầu: ghi 1 bản ghi status,
 | Cột | Kiểu | Ghi chú |
 |-----|------|---------|
 | `last_alarm_time_ms` | INTEGER | Thời điểm sự kiện mới nhất đã xử lý xong |
-| `last_poll_at` | TEXT ISO | |
+| `last_poll_at` | TEXT ISO | Lần poll thành công gần nhất. Cũ hơn 2 lần `schedule.alarm_poll_seconds` (Mac vừa ngủ dậy hoặc mất mạng lâu) thì lượt kế tiếp chạy bắt kịp thay cho poll (FR-002) |
 
 Mỗi lần poll lấy từ `max(last_alarm_time_ms − 10 phút, now − 7 ngày)` đến `now` (R5). Camera chưa có checkpoint (lần chạy đầu, hoặc camera mới thêm) chỉ lấy từ `now − 24 giờ` (FR-006).
 
@@ -118,7 +118,10 @@ Một sự kiện chỉ được ghi vào `events.jsonl` sau khi đã có dòng 
 
 Nếu tiến trình chết giữa bước 3 và 4, lần sau tool thấy `record_id` = `ezviz-<alarmId>` đã có trong JSONL (nhờ chỉ mục khởi động), nên không ghi lại lần nữa.
 
-### `outbox` (hàng đợi Telegram)
+### `outbox` (tin Telegram chờ gửi lại)
+
+Tin Telegram được gửi ngay khi có thông báo; chỉ tin gửi lỗi mới vào bảng này (FR-016).
+
 | Cột | Kiểu | Ghi chú |
 |-----|------|---------|
 | `id` | INTEGER PK | |
@@ -133,18 +136,20 @@ Nếu tiến trình chết giữa bước 3 và 4, lần sau tool thấy `record
 |-----|------|---------|
 | `date` | TEXT `YYYY-MM-DD` | |
 | `camera` | TEXT | Camera cửa |
-| `clips_status` | TEXT | `pending` → `running` → `done` \| `fallback` \| `partial` |
+| `clips_status` | TEXT | `pending` → `running` → `done` \| `fallback` \| `partial`. `partial` được thử lại khi `attempts` < 3; `running` còn sót lúc tiến trình khởi động (tiến trình trước bị dừng giữa chừng) tính là một lượt thất bại |
 | `clips_total` / `clips_done` | INTEGER | Tiến độ cho `status` |
 | `fallback_reason` | TEXT NULL | Ví dụ `playback_unsupported`, `sd_error`, `quota` |
 | `summary_sent_at` | TEXT NULL | Tin tổng kết (FR-040): gửi khi cắt clip xong, hoặc sau 30 phút với số liệu hiện có |
 | `coverage_written` | INTEGER | |
+| `attempts` | INTEGER | Số lượt cắt clip đã chạy cho ngày này, tối đa 3 |
+| `next_attempt_at` | TEXT NULL | Lượt thử lại kế tiếp, cách lượt trước 30 phút |
 
-Chỉ xử lý những ngày còn trong 7 ngày gần nhất, không sớm hơn `meta.first_run_date`, và đã qua `open_end` + `daily_job_delay_minutes`. Chạy lại một ngày (`clips --date`) thì ghi thêm bản `coverage` mới cùng `id`.
+Chỉ xử lý những ngày còn trong 7 ngày gần nhất, không sớm hơn `meta.first_run_date`, và đã qua `open_end` + `daily_job_delay_minutes`. Chạy lại một ngày (`clips --date`) thì đặt lại `attempts = 0` và ghi thêm bản `coverage` mới cùng `id`.
 
 ### `meta` (1 dòng)
 | Cột | Kiểu | Ghi chú |
 |-----|------|---------|
-| `first_run_date` | TEXT `YYYY-MM-DD` | Ngày tạo state DB, thường là ngày chạy `setup` lần đầu. Job buổi sáng không xử lý ngày trước ngày này (FR-029) |
+| `first_run_date` | TEXT `YYYY-MM-DD` | Ngày tạo state DB, thường là ngày chạy `setup` lần đầu. Job buổi sáng không xử lý ngày trước ngày này (FR-040) |
 
 ## 4. Bản ghi metadata (`data/events.jsonl`)
 
@@ -175,7 +180,7 @@ Mỗi dòng là một JSON object, UTF-8. Schema chính thức ở [contracts/ev
 | `status` | `status_kind` (`online` \| `offline` \| `sd_ok` \| `sd_error` \| `no_sd` \| `removed_from_account` \| `capture_skipped`), `detail` |
 | `coverage` | `open_start`, `open_end`, `events_count`, `person_events_count`, `clips_count`, `clips_total_s`, `scheduled_count`, `gaps` (list `{from,to,reason}`), `clip_fallback_reason` |
 
-**Giá trị `image_status`**: `ok` \| `missing` (sự kiện không có ảnh) \| `failed` (tải lỗi, sẽ thử lại tối đa 24 giờ) \| `encrypted` (camera còn bật mã hoá; tool không giải mã). **Giá trị `clip_status`**: `ok` \| `failed` \| `encrypted`.
+**Giá trị `image_status`**: `ok` \| `missing` (sự kiện chưa có ảnh; ảnh có thể lên cloud muộn, thử lại tối đa 24 giờ) \| `failed` (tải lỗi, sẽ thử lại tối đa 24 giờ) \| `encrypted` (camera còn bật mã hoá; tool không giải mã). **Giá trị `clip_status`**: `ok` \| `failed` \| `encrypted`.
 
 **Quy tắc kiểm tra** (SC-004):
 - `image` và `clip` là đường dẫn tương đối với `data/`, dùng dấu `/`. Nếu `*_status == "ok"` thì file phải tồn tại.
@@ -210,3 +215,7 @@ for t in times:
 ```
 
 **Bất biến**: mọi `t_i` đều nằm trong ít nhất một clip (SC-010); không clip nào dài quá `max_seconds`.
+
+Với mặc định `pre = 5`, `post = 10`, `merge_gap = 10`: hai lần phát hiện cách nhau dưới 25 giây nằm chung một clip (FR-030a).
+
+**Chạy lại** (`clips --date`, hoặc lượt thử lại của ngày `partial`): các khoảng đã có clip `ok` của ngày đó (theo bản ghi `video_clip`) được coi là đã phủ. Mỗi cửa sổ mới chỉ cắt phần chưa được phủ; mỗi phần là một clip riêng, `id` theo camera và giờ bắt đầu của phần đó. Nhờ vậy các clip không chồng lên nhau, và sự kiện lên cloud muộn vẫn nằm trong một clip (FR-031).

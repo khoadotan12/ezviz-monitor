@@ -48,9 +48,9 @@ Kỳ vọng: tất cả test unit, contract và integration đều đạt. Bộ 
 | S0-1 | `uv run ezviz-monitor cameras` | Thấy đủ camera của tài khoản, có vùng `areaDomain` |
 | S0-2/3 | Đi qua trước camera cửa, đợi 1 phút, rồi chạy `uv run ezviz-monitor alarms --camera C6N --since 10m --raw` | Có sự kiện, biết `alarmType` của "phát hiện người", và ảnh mở được |
 | S0-5 | `uv run ezviz-monitor probe-capture --camera C6N` | Có file JPG mở được |
-| S0-4 | `uv run ezviz-monitor probe-playback --camera C6N --minutes 1` | Có MP4 dài khoảng 60 giây, xem được |
+| S0-4 | `uv run ezviz-monitor probe-playback --camera C6N --minutes 1`, rồi chạy lại với `--concurrent 2` | Có MP4 dài khoảng 60 giây, xem được; biết thời gian chờ mỗi clip và 2 luồng cùng lúc có chạy được không |
 
-Kết quả S0-2 điền vào `customer.person_alarm_types`. Nếu S0-4 đạt thì đặt `clips.enabled = true`, nếu không thì giữ `false` và báo người dùng (research R7).
+Kết quả S0-2 điền vào `customer.person_alarm_types`, cả trong `config.toml` đang dùng lẫn `config.example.toml` (mặc định cho lần cài sau). Nếu S0-4 đạt thì đặt `clips.enabled = true` ở cả hai file, nếu không thì giữ `false` và báo người dùng (research R7). Nếu 2 luồng cùng lúc không chạy được thì đặt `clips.max_concurrent = 1` và ghi số clip tối đa xử lý được trong 30 phút (SC-010).
 
 ## Kịch bản kiểm chứng theo user story
 
@@ -61,6 +61,7 @@ Kết quả S0-2 điền vào `customer.person_alarm_types`. Nếu S0-4 đạt t
 4. Bước Telegram: điện thoại nhận được tin thử.
 5. Đăng xuất rồi đăng nhập lại Mac, chạy `uv run ezviz-monitor status`. Kỳ vọng: tiến trình đang chạy (SC-008).
 6. Với camera đang bật mã hoá video: `setup` cảnh báo ảnh và clip sẽ không dùng được, và đề nghị tắt giúp bằng mã xác minh.
+7. Chạy `uv run ezviz-monitor install` lần đầu. Kỳ vọng: trong ≤ 90 giây báo cài xong; nếu macOS chặn ghi vào `~/Documents` thì in hướng dẫn cấp quyền, lỗi khác thì in đúng lỗi đó (R9).
 
 ### US2: Bắt kịp lúc Mac tắt
 1. `uv run ezviz-monitor stop`. Tạo vài sự kiện (đi qua camera), đợi 5 phút.
@@ -68,6 +69,7 @@ Kết quả S0-2 điền vào `customer.person_alarm_types`. Nếu S0-4 đạt t
    - trong ≤ 5 phút có ảnh mới trong `data/snapshots/<camera>/` và dòng `source: "catchup"` (SC-001);
    - có **1** tin tổng hợp.
 3. `uv run ezviz-monitor restart` 10 lần, rồi `uv run ezviz-monitor validate-data`. Kỳ vọng: không có dòng trùng (SC-003).
+4. Ngoài giờ mở cửa, gập máy cho Mac ngủ ít nhất 10 phút; trong lúc đó đi qua camera vài lần. Mở máy. Kỳ vọng: các sự kiện có `source: "catchup"`, chỉ **1** tin tổng hợp, không có tin riêng cho từng sự kiện (FR-002).
 
 ### US3: Bất thường và thông báo theo giờ
 Để thử ngay mà không phải chờ, tạm đặt `open_start`/`open_end` trong `config.toml` để giờ hiện tại rơi **ngoài** khung giờ, rồi `restart`.

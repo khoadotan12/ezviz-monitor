@@ -39,13 +39,13 @@ Cuối cùng tool báo "sẵn sàng" hoặc chỉ rõ bước nào còn thiếu.
 
 **Why this priority**: Không có bước này thì không tính năng nào chạy được. Người dùng không phải dân kỹ thuật, nên cần được dẫn từng bước thay vì tự đọc tài liệu API.
 
-**Independent Test**: Trên một Mac chưa cài gì, làm theo hướng dẫn và chạy lệnh thiết lập. Kiểm tra tool liệt kê đúng 2 camera trong tài khoản, gửi được tin nhắn thử qua Telegram, và tự chạy lại sau khi đăng xuất rồi đăng nhập Mac.
+**Independent Test**: Trên một Mac chưa cài gì, làm theo hướng dẫn và chạy lệnh thiết lập. Kiểm tra tool liệt kê toàn bộ camera trong tài khoản và chọn được đúng 2 camera cần theo dõi, gửi được tin nhắn thử qua Telegram, và tự chạy lại sau khi đăng xuất rồi đăng nhập Mac.
 
 **Acceptance Scenarios**:
 
 1. **Given** người dùng chưa có tài khoản EZVIZ Open Platform, **When** họ đọc hướng dẫn thiết lập, **Then** có từng bước rõ ràng: trang đăng ký, chọn đúng khu vực tài khoản, tạo application, chỗ lấy appKey/appSecret, và file `.env` mẫu để điền vào.
 2. **Given** `.env` đã có appKey/appSecret đúng, **When** chạy lệnh thiết lập, **Then** tool kết nối được và liệt kê **toàn bộ** camera trong tài khoản (số thứ tự, tên trong app, số serial, model, online hay không).
-3. **Given** tài khoản có 8 camera, **When** người dùng chọn camera cần theo dõi, **Then** họ chọn được bằng một trong hai cách: tích chọn nhiều camera trong danh sách (ví dụ nhập `2,5`), hoặc nhập tay danh sách số serial. Tool chỉ theo dõi đúng các camera đã chọn và cho đặt tên ngắn cho từng camera; mặc định là tên trong app, đã bỏ ký tự đặc biệt.
+3. **Given** tài khoản có 8 camera, **When** người dùng chọn camera cần theo dõi, **Then** họ chọn được bằng một trong hai cách: tích chọn nhiều camera trong danh sách (ví dụ nhập `2,5`), hoặc nhập tay danh sách số serial. Tool chỉ theo dõi đúng các camera đã chọn và cho đặt tên ngắn cho từng camera; mặc định là tên trong app, đã bỏ dấu tiếng Việt và ký tự đặc biệt.
 4. **Given** người dùng nhập tay một số serial không có trong tài khoản, **When** tool kiểm tra, **Then** tool báo serial đó không tồn tại hoặc không thuộc tài khoản và không lưu vào cấu hình.
 5. **Given** appKey/appSecret sai, hoặc sai khu vực tài khoản, **When** chạy lệnh thiết lập, **Then** tool báo rõ nguyên nhân (sai key, sai khu vực, tài khoản developer chưa liên kết với camera) và không lộ secret ra màn hình.
 6. **Given** một camera đang bật mã hoá video, **When** thiết lập kiểm tra camera đó, **Then** tool cảnh báo rằng ảnh và clip của camera đó sẽ không dùng được, và đề nghị tắt mã hoá theo một trong hai cách: tool tắt giúp bằng mã xác minh in dưới đáy camera (người dùng xác nhận trước), hoặc người dùng tự tắt trong app EZVIZ.
@@ -109,15 +109,15 @@ Trong giờ mở cửa, nếu Mac đang mở, tool chụp ảnh từ mỗi camer
 
 ### User Story 5 - Kiểm tra sức khoẻ camera và thẻ nhớ (Priority: P2)
 
-Người dùng muốn biết thẻ nhớ của từng camera có đang hoạt động không và còn bao nhiêu dung lượng, để chắc chắn bản ghi 24/7 thật sự tồn tại.
+Người dùng muốn biết thẻ nhớ của từng camera có đang hoạt động không, để chắc chắn bản ghi 24/7 thật sự tồn tại. Dịch vụ EZVIZ không cho biết dung lượng thẻ qua API, nên dung lượng vẫn xem trong app EZVIZ.
 
 **Why this priority**: Toàn bộ việc ghi hình 24/7 phụ thuộc vào thẻ nhớ. Thẻ hỏng hoặc bị rút thì không ai biết cho đến khi cần xem lại.
 
-**Independent Test**: Chạy lệnh xem trạng thái. Kiểm tra mỗi camera hiển thị trạng thái online, trạng thái thẻ nhớ và dung lượng. Rút thẻ khỏi một camera, kiểm tra có cảnh báo.
+**Independent Test**: Chạy lệnh xem trạng thái. Kiểm tra mỗi camera hiển thị trạng thái online và trạng thái thẻ nhớ. Rút thẻ khỏi một camera, kiểm tra có cảnh báo.
 
 **Acceptance Scenarios**:
 
-1. **Given** tool đang chạy, **When** người dùng xem trạng thái, **Then** thấy với mỗi camera: online/offline, lần cuối thấy online, trạng thái thẻ nhớ (bình thường / lỗi / không có thẻ), dung lượng đã dùng và tổng dung lượng nếu dịch vụ cung cấp.
+1. **Given** tool đang chạy, **When** người dùng xem trạng thái, **Then** thấy với mỗi camera: online/offline, lần cuối thấy online, trạng thái thẻ nhớ (bình thường / lỗi / không có thẻ).
 2. **Given** thẻ nhớ của một camera báo lỗi hoặc không có thẻ, **When** tool kiểm tra sức khoẻ, **Then** người dùng nhận thông báo cảnh báo.
 
 ---
@@ -174,14 +174,14 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
 - **Mac ngủ hoặc mất mạng giữa chừng**: khi có mạng lại, tool tự tiếp tục và bắt kịp sự kiện trong khoảng bị gián đoạn, không cần khởi động lại.
 - **Mac tắt lâu (nhiều ngày)**: tool bắt kịp tối đa trong khoảng thời gian mà dịch vụ EZVIZ còn giữ sự kiện. Khoảng nào không lấy được thì ghi rõ trong metadata hoặc log, không im lặng bỏ qua.
 - **Hai ảnh của cùng một camera trùng thời điểm đến từng giây** (ví dụ ảnh sự kiện và ảnh định kỳ): tên file vẫn phải duy nhất, thêm hậu tố (ví dụ `2026-12-15_14-30-00_2.jpg`) mà không ghi đè.
-- **Sự kiện có metadata nhưng không tải được ảnh** (ảnh hết hạn hoặc lỗi mạng): vẫn ghi metadata, đánh dấu ảnh bị thiếu, và thử tải lại ở lần sau trong thời hạn cho phép.
+- **Sự kiện có metadata nhưng không tải được ảnh** (ảnh hết hạn hoặc lỗi mạng): vẫn ghi metadata, đánh dấu `image_status` là `missing` (sự kiện chưa có ảnh) hoặc `failed` (tải lỗi), và thử tải lại ở các lượt sau trong tối đa 24 giờ. Ảnh chụp lúc camera còn mã hoá được đánh dấu `encrypted` và không tải lại.
 - **Video bị mã hoá trên camera**: tool không giải mã được ảnh và video, nên báo rõ là cần tắt mã hoá (qua lệnh thiết lập bằng mã xác minh, hoặc trong app EZVIZ). Ảnh lấy về lúc camera còn mã hoá được đánh dấu `encrypted`, không báo lỗi chung chung.
 - **Thông tin đăng nhập sai hoặc hết hạn**: tool tự làm mới phiên. Nếu không được thì thông báo một lần, rõ ràng, và không ghi secret vào log hay thông báo.
 - **Vượt giới hạn số lần gọi của dịch vụ EZVIZ**: tool tự giãn tần suất gọi và thử lại sau, không mất sự kiện.
 - **Ổ đĩa sắp đầy**: cảnh báo người dùng trước khi không ghi được nữa.
 - **Tool bị chạy 2 lần cùng lúc**: chỉ một tiến trình được chạy, không ghi trùng dữ liệu.
 - **Thêm hoặc bớt camera theo dõi**: làm được bằng cách chạy lại lệnh thiết lập hoặc sửa tay cấu hình, không phải sửa tool. Dữ liệu cũ của camera bị bớt vẫn được giữ.
-- **Camera theo dõi bị xoá khỏi tài khoản EZVIZ, hoặc bị chuyển sang tài khoản khác**: tool báo một lần qua Telegram và tạm ngừng theo dõi camera đó, không báo lỗi lặp lại.
+- **Camera theo dõi bị xoá khỏi tài khoản EZVIZ, hoặc bị chuyển sang tài khoản khác**: tool báo một lần (macOS và Telegram) và tạm ngừng theo dõi camera đó, không báo lỗi lặp lại.
 
 ## Clarifications
 
@@ -211,7 +211,7 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
   - Kiểm tra thông tin xác thực.
   - Liệt kê toàn bộ camera trong tài khoản.
   - Cho chọn camera cần theo dõi: chọn trong danh sách hoặc nhập tay số serial. Tool kiểm tra từng serial có thuộc tài khoản không.
-  - Cho đặt tên hiển thị cho từng camera.
+  - Cho đặt tên ngắn cho từng camera. Bỏ trống thì tool lấy tên trong app, bỏ dấu tiếng Việt và ký tự đặc biệt (ví dụ "Cửa trước" → `Cua_truoc`).
   - Chọn camera hướng cửa (bắt buộc, đúng 1 camera).
   - Kiểm tra mã hoá video; nếu đang bật thì đề nghị tắt bằng mã xác minh (người dùng xác nhận trước).
   - Gửi tin nhắn Telegram thử.
@@ -224,7 +224,7 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
 **Vận hành**
 
 - **FR-001**: Tool MUST tự khởi động khi người dùng đăng nhập Mac và chạy nền, không cần cửa sổ terminal.
-- **FR-002**: Tool MUST tự tiếp tục hoạt động sau khi Mac thức dậy từ chế độ ngủ hoặc có mạng trở lại.
+- **FR-002**: Tool MUST tự tiếp tục hoạt động sau khi Mac thức dậy từ chế độ ngủ hoặc có mạng trở lại. Sự kiện xảy ra trong lúc Mac ngủ hoặc mất mạng MUST được xử lý như lúc khởi động: bắt kịp trước, gộp thành 1 tin tổng hợp (FR-015), không báo lại từng sự kiện như sự kiện mới.
 - **FR-003**: Tool MUST tự khởi động lại nếu bị dừng do lỗi trong lúc Mac đang mở.
 - **FR-004**: Tool MUST đảm bảo tại mỗi thời điểm chỉ có một tiến trình đang chạy.
 - **FR-005**: Người dùng MUST bật, tắt và xem trạng thái tool được bằng một lệnh đơn giản.
@@ -239,7 +239,7 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
 **Snapshot định kỳ**
 
 - **FR-010**: Chỉ trong giờ mở cửa, tool MUST chụp ảnh định kỳ cho mỗi camera đang online. Chu kỳ mặc định là 15 phút; riêng camera cửa theo FR-026. Người dùng cấu hình được chu kỳ, có giới hạn dưới để không vượt quota của dịch vụ. Ngoài giờ mở cửa, tool MUST NOT chụp định kỳ.
-- **FR-011**: Tool MUST bỏ qua camera đang offline khi chụp định kỳ và ghi lại lần bỏ qua đó.
+- **FR-011**: Tool MUST bỏ qua camera đang offline khi chụp định kỳ và ghi lại việc bỏ qua: 1 bản ghi cho mỗi đợt camera offline, không ghi riêng từng lượt chụp bị bỏ.
 
 **Trạng thái & sức khoẻ**
 
@@ -253,12 +253,12 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
   - Bất kỳ giờ nào: camera chuyển offline hoặc online trở lại; thẻ nhớ lỗi hoặc không có thẻ; thông tin đăng nhập không còn dùng được; ổ đĩa sắp đầy.
   - Hết giờ mở cửa: một tin tổng kết (FR-040), kèm cảnh báo nếu không lấy được video buổi sáng (FR-032).
   Trong giờ mở cửa, tool MUST NOT báo từng lượt phát hiện người.
-- **FR-015**: Tool MUST gộp các sự kiện bắt kịp lúc khởi động thành 1 thông báo tổng hợp. Khi sự kiện bất thường đến dồn dập, sự kiện đầu tiên MUST được báo ngay; các sự kiện tiếp theo của cùng camera trong vòng 60 giây được gộp thành 1 tin gửi sau.
+- **FR-015**: Tool MUST gộp các sự kiện bắt kịp (lúc khởi động, lúc Mac thức dậy hoặc có mạng lại) thành 1 thông báo tổng hợp. Khi sự kiện bất thường đến dồn dập, sự kiện đầu tiên MUST được báo ngay; các sự kiện tiếp theo của cùng camera trong vòng 60 giây được gộp thành 1 tin gửi sau.
 - **FR-016**: Mỗi thông báo MUST được gửi qua cả hai kênh: thông báo macOS và Telegram (bot riêng của người dùng, chat ID cấu hình trong `.env`). Tin Telegram về sự kiện kèm ảnh nếu có. Nếu Telegram gửi thất bại, tool MUST thử gửi lại trong tối đa 24 giờ. Tin quá 24 giờ chưa gửi được không bị bỏ im lặng: tool gộp chúng thành 1 tin "N thông báo chưa gửi được" và gửi khi Telegram hoạt động lại. Thông báo macOS vẫn hiện bình thường.
 
 **Lưu trữ**
 
-- **FR-017**: Tool MUST lưu ảnh theo đường dẫn `snapshots/<tên camera>/<YYYY-MM-DD_HH-MM-SS>.jpg`, theo giờ địa phương của Mac, tính tại thời điểm sự kiện xảy ra (với ảnh sự kiện) hoặc thời điểm chụp (với ảnh định kỳ). Tên camera là tên ngắn người dùng đặt khi thiết lập (ví dụ `H3C`, `C6N`; gợi ý mặc định là tên trong app đã bỏ ký tự đặc biệt). Nếu trùng tên thì thêm hậu tố `_2`, `_3`, … Clip video lưu tương tự ở `clips/<tên camera>/<YYYY-MM-DD_HH-MM-SS>.mp4`, tên theo giờ bắt đầu clip.
+- **FR-017**: Tool MUST lưu ảnh theo đường dẫn `snapshots/<tên camera>/<YYYY-MM-DD_HH-MM-SS>.jpg`, theo giờ địa phương của Mac, tính tại thời điểm sự kiện xảy ra (với ảnh sự kiện) hoặc thời điểm chụp (với ảnh định kỳ). Tên camera là tên ngắn người dùng đặt khi thiết lập (ví dụ `H3C`, `C6N`; gợi ý mặc định là tên trong app đã bỏ dấu tiếng Việt và ký tự đặc biệt). Nếu trùng tên thì thêm hậu tố `_2`, `_3`, … Clip video lưu tương tự ở `clips/<tên camera>/<YYYY-MM-DD_HH-MM-SS>.mp4`, tên theo giờ bắt đầu clip.
 - **FR-018**: Tool MUST ghi metadata vào `events.jsonl` ở thư mục gốc dữ liệu, mỗi bản ghi một dòng JSON. Mỗi ảnh hoặc clip có đúng một dòng trỏ tới nó. Một bản ghi chỉ có thêm dòng mới cùng `id` khi tải lại ảnh hoặc clip sau lần thất bại, hoặc khi chạy lại xử lý một ngày; khi đó **dòng cuối cùng của mỗi `id`** là trạng thái hiện tại. Định dạng chuẩn nằm ở `contracts/events-jsonl.schema.json` của plan. Mỗi dòng có tối thiểu:
   - `id`: mã bản ghi, cố định cho sự kiện (`ezviz-<alarmId>`), clip và coverage
   - `camera`: tên camera; `device_serial`: số serial
@@ -280,7 +280,7 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
 
 - **FR-039**: Ngoài giờ mở cửa, các trường hợp sau MUST được coi là **bất thường**: mọi lần phát hiện người hoặc chuyển động trên camera đang theo dõi; camera offline; thẻ nhớ lỗi hoặc không có thẻ. Camera online trở lại, thẻ nhớ bình thường trở lại và camera bị gỡ khỏi tài khoản vẫn được ghi lại và báo theo FR-014, nhưng không tính là bất thường. Người dùng cấu hình được loại sự kiện nào tính là bất thường. Mỗi bất thường MUST được lưu (ảnh nếu có, kèm metadata với `abnormal` = `true`, `window` = `after_hours`) và báo ngay theo FR-016.
 - **FR-039a**: Ngoài giờ mở cửa, các sự kiện không bất thường (nếu người dùng loại bớt) MUST NOT được lưu ảnh. Chỉ ghi một dòng metadata để biết là có xảy ra.
-- **FR-040**: Sau khi giờ mở cửa kết thúc 15 phút (hoặc lần đầu Mac mở sau đó), tool MUST xử lý dữ liệu buổi sáng (cắt clip, ghi `coverage`), rồi gửi một tin tổng kết khi cắt clip xong: số lần phát hiện người, số clip, khoảng thời gian thiếu dữ liệu, camera nào từng offline. Nếu cắt clip kéo dài quá 30 phút, tool gửi tin tổng kết với số liệu hiện có và ghi rõ còn bao nhiêu clip đang xử lý.
+- **FR-040**: Sau khi giờ mở cửa kết thúc 15 phút (cấu hình được, để chờ sự kiện của những phút cuối lên cloud trễ), hoặc lần đầu Mac mở sau đó, tool MUST xử lý dữ liệu buổi sáng: cắt clip (FR-029), ghi `coverage`, rồi gửi một tin tổng kết khi cắt clip xong: số lần phát hiện người, số clip, khoảng thời gian thiếu dữ liệu, camera nào từng offline. Nếu cắt clip kéo dài quá 30 phút, tool gửi tin tổng kết với số liệu hiện có và ghi rõ còn bao nhiêu clip đang xử lý. Việc xử lý buổi sáng chỉ áp dụng từ ngày thiết lập trở đi; lần chạy đầu không xử lý các ngày trước đó.
 
 **Khung giờ mở cửa – đếm khách**
 
@@ -289,22 +289,22 @@ Mỗi ngày, người dùng muốn có bộ dữ liệu đầy đủ của khung
 - **FR-026**: Trong khung giờ đếm khách, tool MUST lưu toàn bộ sự kiện phát hiện người của camera đếm khách. Nếu Mac đang mở, tool cũng chụp ảnh định kỳ mỗi 1 phút thay vì 15 phút, trong giới hạn quota của dịch vụ EZVIZ. Đây là dữ liệu dự phòng khi không lấy được video (FR-029).
 - **FR-027**: Nếu Mac không mở trong toàn bộ hoặc một phần khung giờ, tool MUST bắt kịp sự kiện của khoảng đó khi mở máy. Tool cũng MUST ghi một bản ghi `coverage` cho ngày đó, nêu rõ khoảng thời gian nào chỉ có ảnh sự kiện, không có ảnh định kỳ, để ChatGPT biết độ đầy đủ của dữ liệu.
 - **FR-028**: Tool MUST duy trì tệp `README_for_ChatGPT.md` ở gốc thư mục dữ liệu, gồm cấu trúc thư mục, ý nghĩa các trường metadata, tên camera, khung giờ, mô tả vị trí cửa (người dùng cấu hình), yêu cầu "đếm số người đi vào quán, không đếm người đi ra, không đếm trùng một người xuất hiện ở nhiều clip hoặc ảnh liên tiếp", và cách đọc bản ghi `coverage` để biết độ đầy đủ dữ liệu từng ngày.
-- **FR-029** *(thử nghiệm)*: Sau khi khung giờ kết thúc 15 phút (cấu hình được, để chờ sự kiện của những phút cuối lên cloud trễ), hoặc lần đầu Mac mở sau đó, tool MUST lấy video của camera đếm khách quanh mỗi lần có người ở cửa trong khung 06:00–12:00 (từ thẻ nhớ qua cloud, hoặc từ lưu trữ cloud nếu có), rồi cắt thành clip ngắn. Việc xử lý buổi sáng (clip, `coverage`, tin tổng kết) chỉ áp dụng từ ngày thiết lập trở đi; lần chạy đầu không xử lý các ngày trước đó.
+- **FR-029** *(thử nghiệm)*: Trong lượt xử lý dữ liệu buổi sáng (FR-040), tool MUST lấy video của camera đếm khách quanh mỗi lần có người ở cửa trong khung 06:00–12:00 (từ thẻ nhớ qua cloud, hoặc từ lưu trữ cloud nếu có), rồi cắt thành clip ngắn.
 - **FR-030** *(thử nghiệm)*: Thời điểm "có người" MUST lấy từ sự kiện phát hiện người của chính camera. Tool không tự nhận diện người hay phân tích hình ảnh.
-- **FR-030a** *(thử nghiệm)*: Mỗi clip bắt đầu trước lần phát hiện 5 giây và kết thúc sau 10 giây; cả hai mốc cấu hình được. Các lần phát hiện cách nhau dưới 10 giây được gộp vào cùng một clip. Một clip dài tối đa 60 giây; dài hơn thì tách thành nhiều clip. Clip được nén gọn (độ phân giải và số khung hình mỗi giây đủ để nhận ra người) để upload nhanh lên ChatGPT.
-- **FR-031** *(thử nghiệm)*: Clip MUST được lưu đúng cấu trúc FR-017, tên file theo giờ thực bắt đầu clip. Metadata có `type` = `video_clip`, `window` = `customer_count`, giờ bắt đầu, giờ kết thúc, thời lượng, và danh sách sự kiện phát hiện người nằm trong clip. Video gốc MUST bị xoá sau khi cắt xong, trừ khi người dùng cấu hình giữ lại. Mỗi ngày tool ghi tổng số clip và tổng thời lượng vào bản ghi `coverage`. Clip và `coverage` có mã cố định (theo camera và giờ bắt đầu clip, hoặc theo ngày), để chạy lại không tạo bản ghi trùng.
+- **FR-030a** *(thử nghiệm)*: Mỗi clip bắt đầu trước lần phát hiện 5 giây và kết thúc sau 10 giây; cả hai mốc cấu hình được. Hai cửa sổ clip liền nhau cách nhau dưới 10 giây (cấu hình được) được gộp thành một clip; với các mốc mặc định, những lần phát hiện cách nhau dưới 25 giây nằm chung một clip. Một clip dài tối đa 60 giây; dài hơn thì tách thành nhiều clip. Clip được nén gọn (độ phân giải và số khung hình mỗi giây đủ để nhận ra người) để upload nhanh lên ChatGPT.
+- **FR-031** *(thử nghiệm)*: Clip MUST được lưu đúng cấu trúc FR-017, tên file theo giờ thực bắt đầu clip. Metadata có `type` = `video_clip`, `window` = `customer_count`, giờ bắt đầu, giờ kết thúc, thời lượng, và danh sách sự kiện phát hiện người nằm trong clip. Video gốc MUST bị xoá sau khi cắt xong, trừ khi người dùng cấu hình giữ lại. Mỗi ngày tool ghi tổng số clip và tổng thời lượng vào bản ghi `coverage`. Clip và `coverage` có mã cố định (theo camera và giờ bắt đầu clip, hoặc theo ngày), để chạy lại không tạo bản ghi trùng. Khi chạy lại, đoạn thời gian đã có clip không bị cắt lại; tool chỉ cắt phần chưa có clip, nên các clip không chồng lên nhau.
 - **FR-032** *(thử nghiệm)*: Nếu không lấy được video, tool MUST dùng dữ liệu của FR-026 thay thế, ghi lý do vào bản ghi `coverage` của ngày đó, và báo người dùng trong tin tổng kết buổi sáng (FR-040), qua cả hai kênh (FR-016).
 
 **Bảo mật**
 
-- **FR-022**: Thông tin xác thực (appKey, appSecret, mã xác minh camera nếu có) MUST được đọc từ file `.env` cục bộ. File này không được đưa vào version control, và các giá trị không được xuất hiện trong log, thông báo hay `events.jsonl`.
+- **FR-022**: Thông tin xác thực (appKey, appSecret, mã xác minh camera nếu có, bot token và chat ID của Telegram) MUST được đọc từ file `.env` cục bộ. File này không được đưa vào version control, và các giá trị không được xuất hiện trong log, thông báo hay `events.jsonl`.
 - **FR-023**: Thư mục dữ liệu (ảnh và metadata) MUST không được đưa vào version control.
 
 ### Key Entities
 
 - **Tài khoản EZVIZ / Application**: tài khoản developer gắn với tài khoản EZVIZ đang quản lý camera. Thuộc tính: khu vực, appKey, appSecret (secret). Phiên truy cập được làm mới tự động.
-- **Cấu hình**: ánh xạ tên camera ↔ số serial, camera hướng cửa, khung giờ đếm khách, chu kỳ chụp, thư mục dữ liệu, số ngày lưu, kênh thông báo.
-- **Camera**: thiết bị được giám sát. Thuộc tính: tên hiển thị (H3C, C6N), số serial, trạng thái online, lần cuối online, trạng thái thẻ nhớ, dung lượng thẻ.
+- **Cấu hình**: ánh xạ tên camera ↔ số serial, camera hướng cửa, khung giờ đếm khách, chu kỳ chụp, thư mục dữ liệu, số ngày lưu. Thông báo luôn gửi qua cả macOS và Telegram (FR-016); thông tin bot Telegram là secret, nằm trong `.env` (FR-022).
+- **Camera**: thiết bị được giám sát. Thuộc tính: tên hiển thị (H3C, C6N), số serial, trạng thái online, lần cuối online, trạng thái thẻ nhớ.
 - **Sự kiện (Event)**: một cảnh báo do camera ghi nhận. Thuộc tính: mã sự kiện từ dịch vụ, camera, loại, thời điểm, ảnh kèm theo, nguồn (bắt kịp hay trực tiếp).
 - **Snapshot**: ảnh lưu trên Mac, gắn với một sự kiện hoặc một lần chụp định kỳ.
 - **Clip**: đoạn video ngắn của camera đếm khách quanh một hoặc vài lần phát hiện người liền nhau. Thuộc tính: camera, giờ bắt đầu, giờ kết thúc, thời lượng, các sự kiện nằm trong clip.

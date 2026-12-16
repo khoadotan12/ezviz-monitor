@@ -2,7 +2,7 @@
 
 Mỗi thông báo được gửi **cả hai kênh** (FR-016):
 - **macOS**: `osascript` `display notification`, chỉ có tiêu đề và 1 dòng nội dung.
-- **Telegram**: gửi qua outbox, tự thử lại khi lỗi trong tối đa 24 giờ. Tin có ảnh dùng `sendPhoto` hoặc `sendMediaGroup` (≤ 10 ảnh).
+- **Telegram**: gửi ngay; gửi lỗi thì vào outbox và tự thử lại trong tối đa 24 giờ. Tin có ảnh dùng `sendPhoto` hoặc `sendMediaGroup` (≤ 10 ảnh).
 
 Nội dung **không bao giờ** chứa secret hay URL có token. Ảnh được gửi lên từ file cục bộ trong `data/`.
 
@@ -11,7 +11,7 @@ Nội dung **không bao giờ** chứa secret hay URL có token. Ảnh được 
 | Loại | Giờ mở cửa | Ngoài giờ | Gộp |
 |------|------------|-----------|-----|
 | Phát hiện người / chuyển động | ❌ không gửi | ✅ ngay (bất thường) | Tin đầu gửi ngay; các sự kiện sau của cùng camera trong 60 giây gộp thành 1 tin tiếp theo |
-| Bắt kịp lúc khởi động | Chỉ gồm sự kiện ngoài giờ | ✅ | 1 tin tổng hợp mỗi lần khởi động |
+| Bắt kịp lúc khởi động, Mac thức dậy hoặc có mạng lại | Chỉ gồm sự kiện ngoài giờ | ✅ | 1 tin tổng hợp mỗi lượt bắt kịp |
 | Camera offline / online trở lại | ✅ | ✅ | Mỗi lần đổi trạng thái 1 tin |
 | Thẻ nhớ lỗi / không có thẻ | ✅ | ✅ | 1 tin, chỉ khi đổi trạng thái |
 | Lỗi xác thực / quota | ✅ | ✅ | 1 tin cho đến khi hết lỗi |

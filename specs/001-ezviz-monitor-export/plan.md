@@ -95,7 +95,9 @@ specs/001-ezviz-monitor-export/
 │   ├── events-jsonl.schema.json
 │   ├── ezviz-api.md
 │   └── notifications.md
-├── checklists/requirements.md
+├── checklists/
+│   ├── requirements.md
+│   └── validation.md    # kết quả kiểm chứng với camera thật
 └── tasks.md             # Phase 2 (/speckit-tasks)
 ```
 
@@ -103,7 +105,10 @@ specs/001-ezviz-monitor-export/
 
 ```text
 ezviz-monitor/
+├── README.md                   # giới thiệu dự án, cài đặt, sử dụng
 ├── pyproject.toml              # uv project, entry point "ezviz-monitor"
+├── uv.lock
+├── .python-version             # 3.11
 ├── .env.example                # biến secret, chú thích tiếng Việt (FR-034)
 ├── config.example.toml         # cấu hình thường (FR-036)
 ├── .gitignore                  # .env, config.toml, data/, .venv/
@@ -126,7 +131,8 @@ ezviz-monitor/
 │   ├── store/
 │   │   ├── state.py            # SQLite: token, checkpoint, seen_alarm, camera_state, outbox, day_job, meta
 │   │   ├── events_log.py       # ghi events.jsonl, sửa dòng ghi dở, dọn dữ liệu
-│   │   └── media.py            # đặt tên file, tải ảnh, ghi file tạm rồi rename
+│   │   ├── media.py            # đặt tên file, tải ảnh, ghi file tạm rồi rename
+│   │   └── events-jsonl.schema.json  # bản sao schema để validate-data không cần thêm thư viện
 │   ├── monitor/
 │   │   ├── modes.py            # giờ mở cửa / ngoài giờ theo giờ sự kiện (R12)
 │   │   ├── scheduler.py        # vòng lặp tick, job đến hạn, backoff
@@ -141,6 +147,8 @@ ezviz-monitor/
 │       ├── telegram.py
 │       └── dispatcher.py       # gửi 2 kênh, gộp tin, outbox thử lại
 ├── tests/
+│   ├── conftest.py             # fixture dùng chung: đồng hồ giả, thư mục tạm
+│   ├── fixtures/ezviz/         # phản hồi API EZVIZ mẫu
 │   ├── unit/                   # modes, cửa sổ clip, đặt tên, JSONL, che secret, config
 │   ├── contract/               # parse phản hồi EZVIZ/Telegram mẫu; schema events.jsonl
 │   └── integration/            # bắt kịp, ngoài giờ, tổng kết, clip với video mẫu
@@ -148,11 +156,12 @@ ezviz-monitor/
     ├── snapshots/<camera>/YYYY-MM-DD_HH-MM-SS.jpg
     ├── clips/<camera>/YYYY-MM-DD_HH-MM-SS.mp4
     ├── events.jsonl
+    ├── .heartbeat              # tiến trình nền ghi mỗi phút; install dùng để kiểm tra quyền ghi (R9)
     └── README_for_ChatGPT.md
 ```
 
 Ngoài thư mục dự án:
-- `~/Library/Application Support/ezviz-monitor/`: `state.db`, file lock, heartbeat.
+- `~/Library/Application Support/ezviz-monitor/`: `state.db`, file lock. Heartbeat nằm trong `data/` (xem cây ở trên), vì chỉ file trong `data/` mới chứng minh tiến trình nền ghi được vào `~/Documents`.
 - `~/Library/Logs/ezviz-monitor/`: log.
 - `~/Library/LaunchAgents/com.local.ezviz-monitor.plist`.
 
@@ -160,13 +169,15 @@ Ngoài thư mục dự án:
 
 ## Thứ tự thực hiện đề xuất (gợi ý cho `/speckit-tasks`)
 
-1. **Nền**: pyproject, config, log che secret, `ezviz/client.py`, state DB, ghi `events.jsonl` (`store/events_log.py`) và lưu file media (`store/media.py`). Từ US2 trở đi đều cần 2 phần này.
-2. **US1 (thiết lập)** và **Spike S0**: các lệnh `cameras`, `alarms --raw`, `probe-capture`, `probe-playback`. Kết quả spike quyết định cấu hình mặc định cho phần clip.
-3. **US2 + US3**: bắt kịp, poll, hai chế độ theo giờ, thông báo macOS + Telegram. Đây là MVP.
+Thứ tự theo độ ưu tiên của user story (P1 trước, P2 sau), khớp với tasks.md:
+
+1. **Nền**: pyproject, config, log che secret, `ezviz/client.py`, state DB, ghi `events.jsonl` (`store/events_log.py`), lưu file media (`store/media.py`), dispatcher thông báo (gửi Telegram ngay, vào outbox khi lỗi) và khung lệnh `run` (heartbeat, job `flush_outbox`). Mọi story đều cần các phần này.
+2. **US1 (thiết lập)**, LaunchAgent và **Spike S0**: các lệnh `cameras`, `alarms --raw`, `probe-capture`, `probe-playback`. Kết quả spike quyết định cấu hình mặc định cho phần clip.
+3. **US2 + US3**: bắt kịp (kể cả khi Mac thức dậy hoặc có mạng lại), poll, hai chế độ theo giờ, thông báo macOS + Telegram. Đây là MVP.
 4. **US6**: `README_for_ChatGPT.md`, lệnh `validate-data`, dọn dữ liệu.
-5. **US5 + US4**: sức khoẻ camera và thẻ nhớ; ảnh định kỳ trong giờ mở cửa.
-6. **US7**: coverage, tổng kết buổi sáng, clip (chỉ khi S0-4 đạt).
-7. LaunchAgent install/uninstall và kiểm tra quyền TCC. Cuối cùng chạy kiểm chứng theo quickstart.
+5. **US7**: coverage, tổng kết buổi sáng, clip (phần ghi clip chỉ làm khi S0-4 đạt).
+6. **US4 + US5** (P2): ảnh định kỳ trong giờ mở cửa; sức khoẻ camera và thẻ nhớ.
+7. **Hoàn thiện**: cập nhật README, kiểm chứng theo quickstart với camera thật.
 
 ## Complexity Tracking
 

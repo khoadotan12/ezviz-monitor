@@ -23,7 +23,7 @@ Chạy bằng `uv run ezviz-monitor <lệnh>` trong thư mục dự án. Mọi t
 | `run` | Chạy tiến trình giám sát ở foreground. LaunchAgent gọi lệnh này | FR-001..004 |
 | `status [--json]` | Trạng thái tiến trình, camera (online, thẻ nhớ), lần poll cuối, số tin Telegram chờ gửi, số liệu hôm nay, tiến độ clip | FR-005, US5 |
 | `start` / `stop` / `restart` | Bật hoặc tắt agent nền (`launchctl bootstrap\|bootout\|kickstart`) | FR-005 |
-| `install` | Tạo LaunchAgent, khởi động, kiểm tra heartbeat và quyền ghi vào `data/` (TCC) | FR-001, R9 |
+| `install` | Tạo LaunchAgent, khởi động, chờ heartbeat tối đa 90 giây để kiểm tra quyền ghi vào `data/` (TCC). Không thấy heartbeat thì đọc log: thiếu quyền thì hướng dẫn cấp quyền, lỗi khác thì in lỗi đó | FR-001, R9 |
 | `uninstall` | Gỡ LaunchAgent. **Không** xoá `data/`, `config.toml`, `.env` | FR-038 |
 
 ### Tra cứu & kiểm chứng (Spike S0)
@@ -33,14 +33,14 @@ Chạy bằng `uv run ezviz-monitor <lệnh>` trong thư mục dự án. Mọi t
 | `cameras` | Liệt kê **toàn bộ** camera trong tài khoản: STT, tên, serial, model, online, mã hoá, đang theo dõi hay không | S0-1 |
 | `alarms --camera NAME [--since 2h] [--raw]` | In sự kiện từ cloud. `--raw` in JSON gốc, đã che URL có token | S0-2, S0-3 |
 | `probe-capture --camera NAME` | Chụp 1 ảnh, lưu vào thư mục tạm, in đường dẫn | S0-5 |
-| `probe-playback --camera NAME [--minutes 1] [--at "YYYY-MM-DD HH:MM"]` | Lấy URL phát lại thẻ nhớ (HLS rồi FLV; thử thêm nguồn cloud nếu camera có gói lưu trữ cloud), ghi bằng ffmpeg, in kết quả: protocol nào chạy, thời lượng thực, tốc độ tải | S0-4; đạt thì gợi ý `clips.enabled = true` |
-| `test-notify` | Gửi 1 thông báo thử qua macOS và Telegram | FR-016 |
+| `probe-playback --camera NAME [--minutes 1] [--at "YYYY-MM-DD HH:MM"] [--concurrent 2]` | Lấy URL phát lại thẻ nhớ (HLS rồi FLV; thử thêm nguồn cloud nếu camera có gói lưu trữ cloud), ghi bằng ffmpeg, in kết quả: protocol nào chạy, thời lượng thực, tốc độ tải, thời gian chờ trước khi có hình. `--concurrent 2` thử 2 luồng cùng lúc | S0-4; đạt thì gợi ý `clips.enabled = true` và `clips.max_concurrent` |
+| `test-notify` | Gửi 1 thông báo thử qua macOS và Telegram, báo ngay Telegram gửi được hay lỗi gì (không qua hàng đợi) | FR-016 |
 
 ### Dữ liệu
 
 | Lệnh | Mô tả |
 |------|-------|
-| `clips [--date YYYY-MM-DD] [--camera NAME]` | Chạy lại việc cắt clip của một ngày. Bỏ qua clip đã có; ghi thêm bản `coverage` mới cùng `id` (dòng cuối có hiệu lực). Không gửi lại tin tổng kết |
+| `clips [--date YYYY-MM-DD] [--camera NAME]` | Chạy lại việc cắt clip của một ngày. Chỉ cắt phần chưa có clip, không tạo clip chồng nhau (data-model §6); đặt lại số lần thử; ghi thêm bản `coverage` mới cùng `id` (dòng cuối có hiệu lực). Không gửi lại tin tổng kết |
 | `cleanup [--dry-run]` | Dọn dữ liệu quá `retention_days` (FR-020) |
 | `validate-data` | Kiểm tra `events.jsonl` theo schema, file tồn tại, mỗi file có đúng 1 dòng trỏ tới (SC-004) |
 

@@ -8,6 +8,7 @@
 data/
 ├── README_for_ChatGPT.md
 ├── events.jsonl
+├── .heartbeat                           # file ẩn tool dùng nội bộ, không cần upload
 ├── snapshots/
 │   ├── H3C/2026-12-15_22-31-05.jpg      # ảnh sự kiện / ảnh định kỳ
 │   └── C6N/2026-12-15_08-00-00.jpg

@@ -1,0 +1,67 @@
+# EZVIZ Monitor
+
+Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVIZ Open Platform (cloud) và lưu thành một thư mục để đưa cho ChatGPT phân tích: đếm khách vào quán buổi sáng, xem lại các bất thường ngoài giờ.
+
+> **Trạng thái**: đang ở giai đoạn đặc tả, **chưa có code**. Đã có spec, plan và danh sách task theo quy trình Spec Kit. Bước tiếp theo là `/speckit-implement`.
+
+## Tool làm gì
+
+- Chạy khi Mac mở: tự khởi động lúc đăng nhập, không cần máy chạy 24/7. Camera vẫn tự ghi hình 24/7 vào thẻ nhớ.
+- **06:00–12:00 (giờ mở cửa)**: lưu mọi lần phát hiện người, ảnh định kỳ và clip ngắn quanh mỗi lần có người ở cửa, để ChatGPT đếm khách. Không báo từng lượt khách; hết giờ gửi 1 tin tổng kết.
+- **Ngoài giờ**: có người hoặc chuyển động, camera mất kết nối, thẻ nhớ lỗi hoặc không có thẻ thì báo ngay qua thông báo macOS và Telegram, và lưu lại dưới dạng bất thường.
+- Mở Mac sau một thời gian tắt hoặc ngủ: tool kéo về các sự kiện đã bỏ lỡ và gửi 1 tin tổng hợp.
+- Tool **không** tự phân tích ảnh. Phần phân tích do ChatGPT làm.
+
+## Dữ liệu đầu ra
+
+```
+data/
+├── README_for_ChatGPT.md   # hướng dẫn ChatGPT cách đọc dữ liệu
+├── events.jsonl            # mỗi dòng là metadata của một ảnh, clip hoặc sự kiện
+├── snapshots/<camera>/YYYY-MM-DD_HH-MM-SS.jpg
+└── clips/<camera>/YYYY-MM-DD_HH-MM-SS.mp4
+```
+
+Muốn phân tích thì kéo `README_for_ChatGPT.md`, `events.jsonl` và ảnh hoặc clip của ngày cần xem vào ChatGPT. Chi tiết ở [contracts/data-folder.md](specs/001-ezviz-monitor-export/contracts/data-folder.md).
+
+## Yêu cầu
+
+- macOS, [uv](https://docs.astral.sh/uv/) (Python 3.11) và `ffmpeg` (`brew install ffmpeg`).
+- Tài khoản developer EZVIZ Open Platform (appKey/appSecret), đăng ký bằng chính tài khoản EZVIZ đang quản lý camera.
+- Một bot Telegram để nhận thông báo.
+- Các camera được theo dõi phải tắt mã hoá video.
+
+## Cài đặt và sử dụng (dự kiến, chưa chạy được)
+
+```bash
+uv sync
+cp .env.example .env              # điền appKey/appSecret và thông tin bot Telegram
+uv run ezviz-monitor setup        # chọn camera, chọn camera cửa, gửi tin thử, bật tự chạy
+uv run ezviz-monitor status       # xem tiến trình, camera, thẻ nhớ
+```
+
+Danh sách lệnh đầy đủ ở [contracts/cli.md](specs/001-ezviz-monitor-export/contracts/cli.md). Các bước kiểm chứng ở [quickstart.md](specs/001-ezviz-monitor-export/quickstart.md).
+
+## Bảo mật
+
+- Secret (appKey, appSecret, mã xác minh camera, bot token và chat ID Telegram) chỉ nằm trong `.env`. Không commit, không ghi vào log, thông báo hay `data/`.
+- `.env`, `config.toml` và `data/` đã có trong `.gitignore`.
+
+## Tài liệu thiết kế
+
+Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): specify → clarify → plan → tasks → analyze → implement.
+
+| File | Nội dung |
+|------|----------|
+| [spec.md](specs/001-ezviz-monitor-export/spec.md) | User story, yêu cầu (FR), tiêu chí thành công (SC) |
+| [plan.md](specs/001-ezviz-monitor-export/plan.md) | Công nghệ, cấu trúc thư mục, thứ tự làm |
+| [research.md](specs/001-ezviz-monitor-export/research.md) | API EZVIZ, các quyết định kỹ thuật, Spike S0 |
+| [data-model.md](specs/001-ezviz-monitor-export/data-model.md) | Cấu hình, state DB, metadata, thuật toán cửa sổ clip |
+| [contracts/](specs/001-ezviz-monitor-export/contracts/) | Lệnh CLI, cấu hình, thư mục dữ liệu, thông báo, schema `events.jsonl` |
+| [tasks.md](specs/001-ezviz-monitor-export/tasks.md) | Danh sách task theo user story |
+
+## Rủi ro đã biết
+
+- Chưa kiểm chứng được việc lấy video từ thẻ nhớ qua cloud. Tính năng clip để tắt cho tới khi Spike S0-4 chạy đạt với tài khoản thật; không đạt thì dùng ảnh thay thế.
+- API EZVIZ không cho biết dung lượng thẻ nhớ, và chỉ giữ sự kiện trong 7 ngày.
+- Gói developer miễn phí của EZVIZ có giới hạn về thời hạn, số thiết bị và băng thông (xem research.md, mục R8).
