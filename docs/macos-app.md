@@ -72,8 +72,18 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 |----------|----------|
 | Tổng quan | Trạng thái, chế độ (giờ mở cửa / ngoài giờ), thời gian đã chạy, lần đồng bộ API gần nhất, lần chụp tới, số ảnh và sự kiện hôm nay, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh, bật/tắt theo dõi |
 | Thư viện ảnh | Lọc theo ngày, camera, khung giờ; ảnh tải dần khi cuộn; xem ảnh gốc, mở trong Finder |
+| Video thẻ nhớ | Tải video lịch sử theo khoảng giờ, xem các file đã tải và mở thư mục trong Finder |
 | Hoạt động | Kết nối camera, kết quả chụp, lỗi API và thử lại, vòng đời giám sát; lọc theo mức độ và nhóm; Mở thư mục log |
 | Settings | Chung (thư mục dữ liệu, số ngày lưu, khởi động), Lịch chụp (giờ mở cửa, chu kỳ từng camera), Camera, Thông báo (macOS, Telegram), Kết nối (kiểm tra kết nối EZVIZ) |
+
+### Video thẻ nhớ
+
+1. Cài ffmpeg và ffprobe trên Mac bằng `brew install ffmpeg` nếu chưa có.
+2. Mở **Video thẻ nhớ**, chọn camera, ngày và khoảng giờ Việt Nam trong cùng ngày. Bấm **Tải video thẻ nhớ**. Có thể tải ngay cả khi giám sát đã dừng.
+3. Giữ Mac thức trong lúc tải. Thời gian tải thường gần bằng độ dài video. Mỗi file chứa tối đa 5 phút theo yêu cầu cộng vài giây đệm. Với khoảng dài hơn, app hiển thị dự toán trước khi tải.
+4. Bấm **Xem** để phát file hoặc biểu tượng thư mục để hiện trong Finder. Nếu hủy hoặc gián đoạn, chọn lại cùng khoảng giờ để tải những phần còn thiếu.
+
+Các file MP4 không tiếng ở `data/playback/<camera>/YYYY-MM-DD/` được giữ cho tới khi xóa thủ công. Tên file ghi khoảng giờ yêu cầu. Khi đối chiếu nhiều đoạn, xem đồng hồ trong hình để tránh đếm trùng. Cấu hình cắt clip sự kiện tự động không ảnh hưởng đến chức năng này.
 
 ### Ảnh định kỳ
 

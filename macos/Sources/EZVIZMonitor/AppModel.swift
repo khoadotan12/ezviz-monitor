@@ -27,6 +27,7 @@ final class AppModel {
     // MARK: Trạng thái hiển thị
     var status: MonitorStatus = .stopped
     var state: MonitorState?
+    let playback = PlaybackModel()
     var activity: [ActivityEntry] = []
     var settings: SettingsInfo?
     var settingsError: String?
@@ -93,6 +94,7 @@ final class AppModel {
         }
         Task {
             if status.isActive { await stop() }
+            await playback.cancel()
             workspace = url
             UserDefaults.standard.set(url.path, forKey: Keys.workspace)
             await reloadAll()
@@ -144,6 +146,7 @@ final class AppModel {
     /// Cmd+Q: dừng êm, trả về khi không còn tiến trình con.
     func shutdownForQuit() async {
         userStopped = true
+        await playback.cancel()
         await backend.stop(timeout: 6)
         backend.killNow()
     }
@@ -164,7 +167,7 @@ final class AppModel {
             status = .error(message)
             appendLocal(.error, "lifecycle", message)
             if code == "locked" { Task { await checkLaunchAgent() } }
-        case .stopped, .unknown:
+        case .stopped, .unknown, .playback:
             break
         }
     }

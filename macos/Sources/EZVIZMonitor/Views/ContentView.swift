@@ -2,12 +2,13 @@ import SwiftUI
 import EZVIZMonitorCore
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case dashboard, gallery, activity
+    case dashboard, gallery, playback, activity
     var id: String { rawValue }
     var title: String {
         switch self {
         case .dashboard: return "Tổng quan"
         case .gallery: return "Thư viện ảnh"
+        case .playback: return "Video thẻ nhớ"
         case .activity: return "Hoạt động"
         }
     }
@@ -15,6 +16,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: return "gauge.with.dots.needle.67percent"
         case .gallery: return "photo.on.rectangle.angled"
+        case .playback: return "sdcard"
         case .activity: return "list.bullet.rectangle"
         }
     }
@@ -45,6 +47,7 @@ struct ContentView: View {
                     switch section ?? .dashboard {
                     case .dashboard: DashboardView()
                     case .gallery: GalleryView()
+                    case .playback: PlaybackView(job: model.playback)
                     case .activity: ActivityView()
                     }
                 }

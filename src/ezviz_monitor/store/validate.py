@@ -151,6 +151,9 @@ def validate(data_dir: Path) -> ValidationReport:
         if len(ids) > 1:
             report.errors.append(f"file {rel} có {len(ids)} id khác nhau trỏ tới: {', '.join(sorted(ids))}")
     for media in sorted(p for p in data_dir.rglob("*") if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES):
+        # Manual SD exports are independent of alarms, including their temporary MP4 files.
+        if media.relative_to(data_dir).parts[0] == "playback" and media.suffix.lower() == ".mp4":
+            continue
         report.files += 1
         rel = media.relative_to(data_dir).as_posix()
         if rel not in owners:

@@ -4,6 +4,7 @@ import Foundation
 public enum BackendMessage: Equatable, Sendable {
     case hello(version: String, pid: Int)
     case state(MonitorState)
+    case playback(PlaybackProgress)
     case activity(ActivityEntry)
     case result(id: String, ok: Bool, error: String?, image: String?)
     case fatal(code: String, message: String)
@@ -25,6 +26,8 @@ public enum BackendMessage: Equatable, Sendable {
             return .hello(version: h.version, pid: h.pid)
         case "state":
             return .state(try d.decode(MonitorState.self, from: line))
+        case "playback":
+            return .playback(try d.decode(PlaybackProgress.self, from: line))
         case "activity":
             return .activity(try d.decode(ActivityEntry.self, from: line))
         case "result":

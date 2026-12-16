@@ -82,6 +82,24 @@ final class BackendLifecycleTests: XCTestCase {
         XCTAssertNotEqual(kill(pid, 0), 0, "tiến trình backend vẫn còn")
     }
 
+    func testPlaybackWorkerReportsErrorWithoutStartingMonitor() async throws {
+        let backend = BackendProcess()
+        let collector = Collector()
+        let exited = expectation(description: "worker exited")
+        backend.onMessage = { collector.add($0) }
+        backend.onExit = { code, _ in collector.setExit(code); exited.fulfill() }
+        let t = Date().addingTimeInterval(-86400)
+        let from = PlaybackRequest.calendar.startOfDay(for: t).addingTimeInterval(21600)
+        let request = try XCTUnwrap(PlaybackRequest(camera: "UNKNOWN", date: t, from: from,
+                                                    to: from.addingTimeInterval(30)))
+        try backend.start(workspace: workspace, python: python, playback: request)
+        await fulfillment(of: [exited], timeout: 8)
+        XCTAssertEqual(collector.exitCode, 1)
+        XCTAssertTrue(collector.has { if case let .playback(event) = $0 { return event.phase == "error" }; return false })
+        XCTAssertFalse(backend.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.appending(path: "data/.heartbeat").path))
+    }
+
     func testOneShotSettingsHideSecrets() async throws {
         let out = try await OneShot.run(["settings", "get"], workspace: workspace, python: python)
         XCTAssertEqual(out.status, 0)

@@ -32,14 +32,16 @@ TEMPLATE = """\
   - `timestamp` có múi giờ; `date` dùng để lọc theo ngày.
 - `snapshots/<camera>/` và `clips/<camera>/`: tên file là giờ chụp hoặc giờ bắt đầu clip.
 
+- `playback/<camera>/YYYY-MM-DD/` chứa MP4 tải thủ công từ thẻ. Tên file ghi khoảng giờ yêu cầu, có thể dư vài giây. Dùng đồng hồ trên hình, loại phần trùng. File đuôi `_sample.mp4` là mẫu ngắn. Các file này không có trong events.jsonl hay coverage.
+
 ## Yêu cầu đếm khách
-1. Chỉ dùng dữ liệu có `window = "customer_count"` của camera **{door_camera}** trong ngày được hỏi.
+1. Đếm theo camera **{door_camera}** trong giờ mở cửa của ngày được hỏi. Dùng bản ghi có `window = "customer_count"` và video playback trong cùng khung giờ, kể cả khi không có cảnh báo.
 2. Đếm số người **đi vào** quán. **Không** đếm người đi ra, người đi ngang qua ngoài cửa, hay nhân viên (nếu nhận ra).
 3. Một người xuất hiện ở nhiều clip hoặc ảnh liên tiếp chỉ tính **một lần**.
 4. Mỗi clip có `alarm_ids` là các lần camera phát hiện người. Một clip có thể có nhiều người.
 5. Đọc bản ghi `coverage` của ngày đó trước:
    - `gaps` cho biết khoảng thời gian nào thiếu dữ liệu, và lý do.
-   - Nếu `clip_fallback_reason` có giá trị, ngày đó không có clip; hãy đếm từ ảnh (`event`, `scheduled`) và nói rõ độ tin cậy thấp hơn.
+   - Nếu `clip_fallback_reason` có giá trị, kiểm tra cả video playback thủ công trước khi dùng ảnh dự phòng. Nêu rõ khoảng giờ còn thiếu.
 6. Trả lời: tổng số khách, số khách theo từng giờ, các khoảng thiếu dữ liệu, và những trường hợp không chắc chắn kèm giờ.
 
 ## Yêu cầu xem bất thường

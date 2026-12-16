@@ -131,14 +131,14 @@ public final class BackendProcess: @unchecked Sendable {
 
     public init() {}
 
-    public func start(workspace: URL, python: URL? = nil) throws {
+    public func start(workspace: URL, python: URL? = nil, playback: PlaybackRequest? = nil) throws {
         guard !isRunning else { return }
         guard let python = python ?? BackendRuntime.python(workspace: workspace) else {
             throw BackendError.noPython(workspace)
         }
         let proc = Process()
         proc.executableURL = python
-        proc.arguments = ["-m", "ezviz_monitor", "serve"]
+        proc.arguments = playback?.arguments ?? ["-m", "ezviz_monitor", "serve"]
         proc.environment = BackendRuntime.environment(workspace: workspace)
         proc.currentDirectoryURL = workspace
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()

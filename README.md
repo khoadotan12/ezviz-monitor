@@ -73,9 +73,10 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 | [contracts/](specs/001-ezviz-monitor-export/contracts/) | Lệnh CLI, cấu hình, thư mục dữ liệu, thông báo, schema `events.jsonl` |
 | [tasks.md](specs/001-ezviz-monitor-export/tasks.md) | Danh sách task theo user story |
 | [specs/002-macos-app/](specs/002-macos-app/) | App macOS: spec, plan, giao thức app ↔ backend ([ipc.md](specs/002-macos-app/contracts/ipc.md)), tasks |
+| [003 · Video thẻ nhớ](specs/003-sd-playback/spec.md) | Tải video theo giờ từ thẻ, giao thức và kiểm thử |
 
 ## Rủi ro đã biết
 
-- Lấy video phát lại từ thẻ nhớ qua cloud **chưa chạy được** (Spike S0-4, 16/12/2026): luồng HLS chỉ trả 4 giây, FLV không có dữ liệu. Tính năng clip đã có code và test, nhưng để tắt (`clips.enabled = false`); mỗi buổi sáng tool ghi `coverage` và gửi tin tổng kết, dùng ảnh làm dự phòng. Chạy lại `uv run ezviz-monitor probe-playback --camera C6N --minutes 1` ở mạng nhà; đạt thì bật `clips.enabled = true`.
+- **Video thẻ nhớ** tải thủ công qua FLV với hỗ trợ H.265, cần ffmpeg và ffprobe. Cắt clip tự động theo sự kiện và lệnh probe-playback cũ dùng luồng riêng, vẫn để `clips.enabled = false`.
 - API EZVIZ không cho biết dung lượng thẻ nhớ, và chỉ giữ sự kiện trong 7 ngày.
 - Gói developer miễn phí của EZVIZ có giới hạn về thời hạn, số thiết bị và băng thông (xem research.md, mục R8).
