@@ -95,4 +95,5 @@ Camera offline, đĩa còn dưới `min_free_gb`, lỗi tải ảnh: lượt đ�
 | Báo `locked` | Một tiến trình khác đang giám sát: kiểm tra `pgrep -fl ezviz_monitor`, dừng nó, hoặc chuyển đổi LaunchAgent. |
 | "Không tìm thấy Python" | Dùng bản app đóng gói bằng `build_app.sh`, hoặc chạy `uv sync` trong thư mục dự án. |
 | Backend dừng bất thường | Xem trang Hoạt động và log ở `~/Library/Logs/ezviz-monitor/` (nút Mở log). |
+| Chụp ngay báo "proxy … chặn máy chủ ảnh EZVIZ" hoặc `CERTIFICATE_VERIFY_FAILED` | Backend dùng proxy trong biến `HTTPS_PROXY` nếu có. App mở từ Finder/Dock không có biến này; nếu mở bằng `open` từ terminal có đặt proxy thì app thừa hưởng nó. Mở lại app từ Dock, hoặc dùng mạng không chặn cổng 8444 của `*.ezvizlife.com`. |
 | Không thấy app trong Mục đăng nhập | Settings → Chung → bật lại; nếu macOS cần duyệt, bấm Mở Cài đặt. |

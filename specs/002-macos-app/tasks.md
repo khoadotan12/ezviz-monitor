@@ -28,4 +28,4 @@
 
 - [X] T116 `macos/scripts/build_app.sh`: build release, dựng bundle, icon, Python độc lập + backend, ký ad-hoc → `build/EZVIZ Monitor.app`
 - [X] T117 `docs/macos-app.md`: build, cài, chuyển đổi LaunchAgent, gỡ lỗi; cập nhật README
-- [ ] T118 Kiểm tra end-to-end: mở app đã đóng gói, Start/Stop/Restart, Cmd+Q, không sót tiến trình; chạy toàn bộ pytest và `swift test`
+- [X] T118 Kiểm tra end-to-end: mở app đã đóng gói, Start/Stop/Restart, Cmd+Q, không sót tiến trình; chạy toàn bộ pytest và `swift test`
