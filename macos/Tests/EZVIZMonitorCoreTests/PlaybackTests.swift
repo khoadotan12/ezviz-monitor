@@ -16,6 +16,17 @@ final class PlaybackTests: XCTestCase {
         XCTAssertNil(PlaybackRequest(camera: "C6N", date: t, from: end, to: t, now: end))
     }
 
+    func testSegmentCountAndParallelLimit() throws {
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-16T00:00:00Z"))
+        for (seconds, count, streams) in [(300, 1, 1), (301, 2, 2), (2400, 8, 8), (2401, 9, 8)] {
+            let end = start.addingTimeInterval(Double(seconds))
+            let request = try XCTUnwrap(PlaybackRequest(camera: "C6N", date: start, from: start, to: end,
+                                                        now: end.addingTimeInterval(10)))
+            XCTAssertEqual(request.segmentCount, count)
+            XCTAssertEqual(request.streamLimit, streams)
+        }
+    }
+
     func testProgressMessage() throws {
         let line = #"{"type":"playback","phase":"running","progress":0.3,"message":"C6N"}"#
         guard case let .playback(info) = try BackendMessage.decode(Data(line.utf8)) else {

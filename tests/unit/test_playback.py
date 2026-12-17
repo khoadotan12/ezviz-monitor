@@ -96,12 +96,12 @@ def test_retry_timeout_before_first_frame_only(tmp_path, monkeypatch):
     import pytest
     from ezviz_monitor import playback
 
-    monkeypatch.setattr(playback.time, "sleep", lambda delay: None)
     address = Mock(return_value="https://test.invalid/temporary.flv")
     monkeypatch.setattr(playback, "address", address)
     transport = httpx.MockTransport(lambda req: httpx.Response(200, content=b"data"))
     with httpx.Client(transport=transport) as http:
-        client = SimpleNamespace(http=http)
+        session = playback.PlaybackSession(SimpleNamespace(http=http))
+        monkeypatch.setattr(session.stop, "wait", lambda delay: False)
         for partial in (False, True):
             def read(blocks, out, seconds, progress):
                 if partial:
@@ -111,6 +111,166 @@ def test_retry_timeout_before_first_frame_only(tmp_path, monkeypatch):
             monkeypatch.setattr(playback, "save_tags", read)
             address.reset_mock()
             with pytest.raises(PlaybackError, match="Chờ luồng"):
-                playback.download(client, None, START, START+timedelta(seconds=10),
+                playback.download(session, None, START, START+timedelta(seconds=10),
                                   tmp_path/str(partial), None)
             assert address.call_count == (1 if partial else 2)
+
+
+def test_speed_negotiated_once_per_camera_job():
+    import pytest
+    from ezviz_monitor import playback
+    from ezviz_monitor.ezviz.errors import error_for
+
+    cam = SimpleNamespace(serial="demo", channel=1)
+    end = START + timedelta(seconds=30)
+    for accepted, expected in [(4, ["4", "4"]), (2, ["4", "2", "2"]), (1, ["4", "2", None, None])]:
+        client = Mock()
+
+        def get_url(path, **params):
+            if int(params.get("playbackSpeed", 1)) > accepted:
+                raise error_for(10001)
+            return {"data": {"url": "https://test.invalid/a.flv"}}
+
+        client.call.side_effect = get_url
+        session = playback.PlaybackSession(client)
+        for _ in range(2):
+            session.url(cam, START, end)
+        assert session.speed == accepted
+        assert [c.kwargs.get("playbackSpeed") for c in client.call.call_args_list] == expected
+
+    client = Mock()
+    client.call.side_effect = error_for(10029)
+    with pytest.raises(playback.EzvizError):
+        playback.PlaybackSession(client).url(cam, START, end)
+    client.call.assert_called_once()
+
+
+def test_eight_parallel_transfers_and_weighted_progress(monkeypatch, tmp_path):
+    import threading
+    import httpx
+    from ezviz_monitor import playback
+
+    # The ninth interval is short. All eight FLV bodies must be readable
+    # simultaneously even though the EZVIZ handshakes run one at a time.
+    barrier = threading.Barrier(8, timeout=5)
+    frames = HEADER + b"".join(frame(1000 * i) for i in range(309))
+    events = []
+    opened = []
+    cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+    parts = list(windows(START, START + timedelta(minutes=40, seconds=10)))
+
+    class Body(httpx.SyncByteStream):
+        def __init__(self, n):
+            self.n = n
+
+        def __iter__(self):
+            if self.n <= 8:
+                barrier.wait()
+            yield frames
+
+    def respond(req):
+        opened.append(req)
+        return httpx.Response(200, stream=Body(len(opened)))
+
+    def convert(src, dst, target, session):
+        assert src.stat().st_size > 0
+        dst.write_bytes(b"complete")
+        return target
+
+    monkeypatch.setattr(playback, "convert", convert)
+    monkeypatch.setattr(playback, "emit", lambda *args: events.append(args))
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        assert not playback.run_segments(session, cam, parts, tmp_path, 0)
+    assert len(opened) == 9 and session.active == 0
+    assert len(list(tmp_path.glob("*.mp4"))) == 9
+    assert not list(tmp_path.glob(".download-*"))
+    progress = [e[2] for e in events]
+    assert progress == sorted(progress) and progress[-1] == 1
+    assert len([e for e in events if e[0] == "segment"]) == 9
+
+
+def test_relay_limit_does_not_close_other_transfers():
+    import httpx
+    import pytest
+    from ezviz_monitor import playback
+
+    def respond(req):
+        if session.active == 3:
+            raise httpx.ReadTimeout("busy")
+        return httpx.Response(200, content=b"ok")
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        cam = SimpleNamespace(serial="demo", channel=1)
+
+        def open_stream():
+            return session.stream(cam, START, START + timedelta(minutes=5))
+
+        with open_stream() as a, open_stream() as b, open_stream() as c:
+            with pytest.raises(playback.StreamBusy):
+                with open_stream():
+                    pytest.fail("fourth stream should not start")
+            assert session.limit == session.active == 3
+            assert all(r.read() == b"ok" for r in (a, b, c))
+        assert session.active == 0
+        with open_stream():
+            assert session.active == 1
+
+
+def test_parallel_cancel_cleans_all_work_directories(monkeypatch, tmp_path):
+    import threading
+    import pytest
+    from ezviz_monitor import playback
+
+    cam = SimpleNamespace(name="C6N")
+    session = playback.PlaybackSession(None, 3)
+    parts = list(windows(START, START + timedelta(hours=1)))
+    barrier = threading.Barrier(3, timeout=5)
+
+    def cancel(session, cam, start, end, path, progress):
+        path.write_bytes(b"incomplete")
+        if barrier.wait() == 0:
+            raise KeyboardInterrupt
+        assert session.stop.wait(3)
+        session.check()
+
+    monkeypatch.setattr(playback, "download", cancel)
+    with pytest.raises(KeyboardInterrupt):
+        playback.run_segments(session, cam, parts, tmp_path, 0)
+    assert not list(tmp_path.iterdir())
+
+
+def test_dropped_connection_marks_only_affected_interval(monkeypatch, tmp_path):
+    import httpx
+    from ezviz_monitor import playback
+
+    class Dropped(httpx.SyncByteStream):
+        def __iter__(self):
+            yield HEADER + frame(0)
+            raise httpx.RemoteProtocolError("private-url")
+
+    def respond(req):
+        return httpx.Response(200, stream=Dropped())
+
+    cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+    parts = list(windows(START, START + timedelta(minutes=10)))
+    events = []
+    monkeypatch.setattr(playback, "emit", lambda *args: events.append(args))
+    saved = tmp_path / "C6N_20261216_060500-061000.mp4"
+    saved.write_bytes(b"previously exported")
+    monkeypatch.setattr(playback, "media_info", lambda path: ("h264", 308))
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client, 2)
+        assert playback.run_segments(session, cam, parts, tmp_path, 0) == ["06:00:00–06:05:00"]
+        client.call.assert_called_once()
+    assert list(tmp_path.iterdir()) == [saved]
+    assert saved.read_bytes() == b"previously exported"
+    assert any(e[0] == "gap" for e in events)
+    assert "private-url" not in str(events)

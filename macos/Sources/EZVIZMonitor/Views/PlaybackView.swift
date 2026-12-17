@@ -34,7 +34,7 @@ final class PlaybackModel {
                 guard let self, self.generation == id, !self.cancelling else { return }
                 if event.phase == "gap" { self.gaps.append(event.message) }
                 self.message = event.message
-                self.progress = event.progress
+                self.progress = max(self.progress, event.progress)
                 self.failed = event.phase == "error"
                 if event.phase == "segment" { self.refresh += 1 }
             }
@@ -69,8 +69,9 @@ final class PlaybackModel {
     func cancel() async {
         guard running else { return }
         cancelling = true
-        message = "Đang hủy…"
-        await worker.stop(timeout: 3)
+        message = "Đang đóng các luồng tải…"
+        // A relay that hasn't sent headers yet has an 18-second read timeout.
+        await worker.stop(timeout: 21)
     }
 }
 
@@ -132,7 +133,7 @@ struct PlaybackView: View {
                     Button("Hủy tải", role: .cancel) { Task { await job.cancel() } }.disabled(job.cancelling)
                 } else {
                     if let r = request {
-                        Text("\(TimeText.duration(Double(r.seconds))) · \((r.seconds + 299)/300) đoạn · MP4 không tiếng")
+                        Text("\(TimeText.duration(Double(r.seconds))) · \(r.segmentCount) đoạn · tối đa \(r.streamLimit) luồng")
                     } else {
                         Text(cameras.isEmpty ? "Chưa có camera đang bật." :
                             "Chọn giờ kết thúc sau giờ bắt đầu và cách hiện tại ít nhất 8 giây.")
@@ -181,7 +182,7 @@ struct PlaybackView: View {
                     }.padding(.vertical, 5).buttonStyle(.borderless)
                 }.listStyle(.inset)
             }
-            Text("Mỗi file có thể dư vài giây ở hai đầu. Tải lại cùng khoảng giờ sẽ bỏ qua các đoạn đã lưu đủ. Video tải thủ công được giữ đến khi bạn xóa.")
+            Text("App thử 4×, sau đó 2× hoặc 1× tùy camera. MP4 không tiếng, phát ở tốc độ bình thường và có thể dư vài giây ở hai đầu. Tải lại cùng khoảng giờ sẽ bỏ qua các đoạn đã lưu đủ.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -200,7 +201,7 @@ struct PlaybackView: View {
             Button("Tải video") { download(r) }
             Button("Hủy", role: .cancel) {}
         } message: { r in
-            Text("\(r.camera) · \(r.day) · \(r.begin)–\(r.finish)\nDự kiến khoảng \(TimeText.duration(Double(r.seconds))) và \(ByteText.string(Int64(r.seconds) * 140_000)) lưu lượng EZVIZ tùy cảnh. Giữ Mac thức trong lúc tải.")
+            Text("\(r.camera) · \(r.day) · \(r.begin)–\(r.finish)\n\(r.segmentCount) đoạn, tối đa \(r.streamLimit) luồng song song. App thử 4× và tự giảm tốc độ hoặc số luồng nếu cần.\nỞ 1 luồng 1×, thời gian tải khoảng \(TimeText.duration(Double(r.seconds))). Lưu lượng dự kiến \(ByteText.string(Int64(r.seconds) * 140_000)) tùy cảnh. Giữ Mac thức trong lúc tải.")
         }
     }
 }

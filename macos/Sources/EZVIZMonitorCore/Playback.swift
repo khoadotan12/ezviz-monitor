@@ -25,6 +25,8 @@ public struct PlaybackRequest: Sendable, Equatable {
     public let begin: String
     public let finish: String
     public let seconds: Int
+    public var segmentCount: Int { (seconds + 299) / 300 }
+    public var streamLimit: Int { min(8, segmentCount) }
     public var arguments: [String] {
         ["-m", "ezviz_monitor.playback", camera, day, begin, finish, "--ipc"]
     }
