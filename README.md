@@ -39,6 +39,8 @@ macos/scripts/build_app.sh
 
 Lệnh trên tạo `build/EZVIZ Monitor.app` (kèm Python và backend). Kéo vào Applications rồi mở, chọn thư mục dự án có `config.toml` và `.env`. Build, cài đặt, chuyển từ LaunchAgent cũ và gỡ lỗi: [docs/macos-app.md](docs/macos-app.md).
 
+Nút **Phân tích hôm nay** gửi yêu cầu phân tích dữ liệu ngày hiện tại vào một thread Codex có sẵn qua Codex CLI (cấu hình trong Settings → Codex, xem [docs/macos-app.md](docs/macos-app.md#phân-tích-hôm-nay-codex)).
+
 ## Dòng lệnh (phát triển, gỡ lỗi)
 
 ```bash
@@ -74,6 +76,7 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 | [tasks.md](specs/001-ezviz-monitor-export/tasks.md) | Danh sách task theo user story |
 | [specs/002-macos-app/](specs/002-macos-app/) | App macOS: spec, plan, giao thức app ↔ backend ([ipc.md](specs/002-macos-app/contracts/ipc.md)), tasks |
 | [003 · Video thẻ nhớ](specs/003-sd-playback/spec.md) | Tải video theo giờ từ thẻ, giao thức và kiểm thử |
+| [specs/004-codex-analysis/](specs/004-codex-analysis/) | Nút Phân tích hôm nay: gửi yêu cầu vào thread Codex |
 
 ## Rủi ro đã biết
 

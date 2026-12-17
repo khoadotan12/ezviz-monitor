@@ -63,6 +63,7 @@ struct MonitorToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
+            AnalyzeTodayButton()
             StatusPill(status: model.status)
             if model.status.isActive || model.status == .stopping {
                 Button { Task { await model.restart() } } label: {
@@ -83,6 +84,29 @@ struct MonitorToolbar: ToolbarContent {
                 .disabled(model.workspace == nil)
             }
         }
+    }
+}
+
+/// Nút "Phân tích hôm nay" (feature 004): gửi yêu cầu vào thread Codex, dùng được cả khi giám sát đang dừng.
+struct AnalyzeTodayButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { Task { await model.analyzeToday() } } label: {
+            HStack(spacing: 6) {
+                if model.codexInFlight {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "sparkles")
+                }
+                Text(model.codexInFlight ? "Đang gửi…" : "Phân tích hôm nay")
+            }
+        }
+        .tint(.purple)
+        .foregroundStyle(.purple)
+        .help("Gửi yêu cầu phân tích dữ liệu hôm nay đến Codex")
+        .disabled(model.codexInFlight || model.workspace == nil)
+        .accessibilityLabel("Phân tích hôm nay")
     }
 }
 
@@ -145,6 +169,16 @@ private struct Banners: View {
             if case let .error(message) = model.status {
                 BannerRow(icon: "exclamationmark.triangle.fill", tint: .red, text: message) {
                     Button("Mở log") { model.open(model.logDir) }
+                }
+            }
+            if let r = model.codexResult {
+                BannerRow(icon: r.status == .queued ? "sparkles" : (r.ok ? "exclamationmark.circle.fill" : "exclamationmark.triangle.fill"),
+                          tint: r.status == .queued ? .purple : (r.ok ? .orange : .red),
+                          text: [r.message, r.detail].compactMap { $0 }.joined(separator: " · ")) {
+                    if !r.ok && r.status == .blocked {
+                        SettingsLink { Text("Mở Settings") }
+                    }
+                    Button("Đóng") { model.codexResult = nil }
                 }
             }
             if let text = model.banner {

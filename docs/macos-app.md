@@ -91,6 +91,27 @@ Trong giờ mở cửa (mặc định 06:00–12:00, Asia/Ho_Chi_Minh) app chụ
 
 Camera offline, đĩa còn dưới `min_free_gb`, lỗi tải ảnh: lượt đó bỏ qua và ghi vào Hoạt động. Bị EZVIZ giới hạn lượt gọi: giãn chu kỳ. Mac ngủ dậy: không chụp bù dồn dập, lịch chạy tiếp từ thời điểm thức dậy.
 
+### Phân tích hôm nay (Codex)
+
+Nút **Phân tích hôm nay** (biểu tượng ✨ tím) trên thanh công cụ gửi một lời nhắn tiếng Việt vào một thread Codex có sẵn, nhờ Codex đọc `data/` và lập báo cáo khách của ngày hôm nay (giờ Việt Nam). Kết quả xem trong Codex, app chỉ báo đã gửi được hay chưa. Nút dùng được cả khi giám sát đang dừng và không làm gián đoạn giám sát.
+
+Thiết lập một lần trong **Settings → Codex**:
+
+1. Bật **Bật tích hợp Codex**.
+2. Đường dẫn Codex CLI: để trống để app tự tìm (`/Applications/ChatGPT.app/…/codex`, `/opt/homebrew/bin/codex`, `/usr/local/bin/codex`, `~/.local/bin/codex`, rồi `PATH`), hoặc bấm **Chọn…**.
+3. **Codex Thread ID**: UUID hoặc tên chính xác của thread trong Codex. Chỉ lưu trên máy này (UserDefaults), không nằm trong code hay Git.
+4. Bấm **Kiểm tra kết nối**: kiểm tra CLI có lệnh `codex queue`, đã đăng nhập Codex và thread tồn tại. Bước này không gửi tin nào.
+
+Mỗi lần bấm, app kiểm tra lại các điều trên, thư mục dữ liệu và việc hôm nay đã có ảnh, clip, video hay sự kiện, rồi chạy `codex queue --thread <id> --message <lời nhắn> --resume` (mỗi đối số riêng, không qua shell). Có ba kết quả, đều được ghi vào **Hoạt động** (nhóm Codex):
+
+| Kết quả | Ý nghĩa |
+|---------|---------|
+| Đã gửi yêu cầu phân tích đến Codex. | Lời nhắn đã vào thread; Codex bắt đầu trả lời khi thread chạy. |
+| Đã xếp yêu cầu… nhưng Codex chưa tự chạy tiếp | CLI không resume được thread (vẫn thoát mã 0). Mở Codex và tiếp tục thread đó. |
+| Không thể gửi yêu cầu đến Codex. | Lời nhắn không vào thread; xem chi tiết lỗi đã làm sạch. |
+
+Lời nhắn chỉ có hướng dẫn phân tích, ngày và đường dẫn thư mục dữ liệu: không có appKey, token Telegram hay nội dung `.env`, không đính kèm ảnh hay video. App không bao giờ tự gửi theo lịch.
+
 ## Bảo mật
 
 - appKey/appSecret không bao giờ hiện trong app: Settings chỉ ghi "Đã đặt" và 4 ký tự cuối của appKey.

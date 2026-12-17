@@ -23,7 +23,7 @@ struct ActivityView: View {
                 .fixedSize()
                 Picker("Nhóm", selection: $category) {
                     Text("Tất cả").tag("")
-                    ForEach(["lifecycle", "camera", "snapshot", "api", "alarm", "notify", "system"], id: \.self) {
+                    ForEach(["lifecycle", "camera", "snapshot", "api", "alarm", "notify", "codex", "system"], id: \.self) {
                         Text(categoryName($0)).tag($0)
                     }
                 }
@@ -65,6 +65,7 @@ func categoryName(_ c: String) -> String {
     case "api": return "API"
     case "alarm": return "Sự kiện"
     case "notify": return "Thông báo"
+    case "codex": return "Codex"
     default: return "Hệ thống"
     }
 }

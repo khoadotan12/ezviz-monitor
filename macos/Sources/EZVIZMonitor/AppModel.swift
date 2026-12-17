@@ -37,6 +37,13 @@ final class AppModel {
     /// Kết quả Chụp ngay gần nhất của từng camera, hiện ngay trên thẻ camera.
     var captureNotes: [String: (ok: Bool, text: String)] = [:]
     var workspace: URL?
+    /// Cấu hình Codex (feature 004), lưu trong UserDefaults của máy này.
+    var codexSettings: CodexSettings = CodexSettingsStore().load() {
+        didSet { CodexSettingsStore().save(codexSettings) }
+    }
+    var codexInFlight = false
+    /// Kết quả lần gửi "Phân tích hôm nay" gần nhất, hiện thành banner.
+    var codexResult: CodexSubmission?
     var loginItemStatus: SMAppService.Status = SMAppService.mainApp.status
 
     var startOnLaunch: Bool {
@@ -49,6 +56,8 @@ final class AppModel {
     }
 
     private let backend = BackendProcess()
+    private let codexGate = SubmissionGate()
+    let codexService = CodexIntegrationService()
     private var userStopped = false
     private var pending: [String: CheckedContinuation<(Bool, String?), Never>] = [:]
     private var refreshTimer: Timer?
@@ -192,6 +201,37 @@ final class AppModel {
     }
 
     // MARK: Lệnh
+
+    /// Gửi yêu cầu "Phân tích hôm nay" vào thread Codex. Chỉ chạy khi người dùng bấm nút; không đụng tới backend giám sát.
+    func analyzeToday() async {
+        guard !codexInFlight else { return }
+        guard let dir = dataDir else {
+            codexResult = CodexSubmission(status: .blocked, day: CodexPrompt.displayDate(Date()),
+                                          message: BackendError.noWorkspace.errorDescription ?? "Chưa chọn thư mục dự án", detail: nil)
+            return
+        }
+        let settings = codexSettings
+        let service = codexService
+        codexInFlight = true
+        defer { codexInFlight = false }
+        let requested = Date()
+        let result = await codexGate.run {
+            await Task.detached(priority: .userInitiated) {
+                await service.submit(settings, dataDir: dir, now: requested)
+            }.value
+        }
+        guard let result else { return }
+        codexResult = result
+        let level: ActivityLevel
+        switch result.status {
+        case .queued: level = .info
+        case .queuedResumeFailed: level = .warning
+        case .failed, .blocked: level = .error
+        }
+        var text = "Yêu cầu phân tích ngày \(result.day) (gửi lúc \(TimeText.short(requested))): \(result.message)"
+        if let detail = result.detail, !detail.isEmpty { text += " Chi tiết: \(detail)" }
+        appendLocal(level, "codex", text)
+    }
 
     func captureNow(_ camera: String) async {
         guard backend.isRunning else {
