@@ -32,7 +32,7 @@ TEMPLATE = """\
   - `timestamp` có múi giờ; `date` dùng để lọc theo ngày.
 - `snapshots/<camera>/` và `clips/<camera>/`: tên file là giờ chụp hoặc giờ bắt đầu clip.
 
-- `playback/<camera>/YYYY-MM-DD/` chứa MP4 tải thủ công từ thẻ. Tên file ghi khoảng giờ yêu cầu, có thể dư vài giây. Dùng đồng hồ trên hình, loại phần trùng. File đuôi `_sample.mp4` là mẫu ngắn. Các file này không có trong events.jsonl hay coverage.
+- `playback/<camera>/YYYY-MM-DD/` chứa MP4 tải thủ công từ thẻ. File đuôi `_partial.mp4` là phần video đã cứu được, tên ghi khoảng giờ ước tính. Không coi khoảng trống giữa các phần là có hình. File đuôi `_sample.mp4` là mẫu ngắn. Tên file có thể lệch vài giây. Dùng đồng hồ trên hình, loại phần trùng. Các file này không có trong events.jsonl hay coverage.
 
 ## Yêu cầu đếm khách
 1. Đếm theo camera **{door_camera}** trong giờ mở cửa của ngày được hỏi. Dùng bản ghi có `window = "customer_count"` và video playback trong cùng khung giờ, kể cả khi không có cảnh báo.

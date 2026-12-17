@@ -42,12 +42,14 @@ final class PlaybackTests: XCTestCase {
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: dir) }
         for name in ["C6N_20261216_073000-073015_sample.mp4", "C6N_20261216_060330-060345.mp4",
+                     "C6N_20261216_101500-101713_partial.mp4",
                      ".unfinished.mp4", "source.flv"] {
             try Data([1,2]).write(to: dir.appending(path: name))
         }
         try fm.createSymbolicLink(at: dir.appending(path: "alias.mp4"), withDestinationURL: dir.appending(path: "source.flv"))
         let files = PlaybackFile.list(in: dir)
-        XCTAssertEqual(files.map(\.title), ["07:30:00 – 07:30:15 · Mẫu", "06:03:30 – 06:03:45"])
+        XCTAssertEqual(files.map(\.title), ["10:15:00 – 10:17:13 · Một phần",
+                                           "07:30:00 – 07:30:15 · Mẫu", "06:03:30 – 06:03:45"])
         XCTAssertEqual(files.first?.bytes, 2)
     }
 }

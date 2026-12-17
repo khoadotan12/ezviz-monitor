@@ -36,7 +36,7 @@ final class PlaybackModel {
                 self.message = event.message
                 self.progress = max(self.progress, event.progress)
                 self.failed = event.phase == "error"
-                if event.phase == "segment" { self.refresh += 1 }
+                if ["segment", "partial", "gap"].contains(event.phase) { self.refresh += 1 }
             }
         }
         worker.onExit = { [weak self] code, _ in
@@ -182,7 +182,7 @@ struct PlaybackView: View {
                     }.padding(.vertical, 5).buttonStyle(.borderless)
                 }.listStyle(.inset)
             }
-            Text("App thử 4×, sau đó 2× hoặc 1× tùy camera. MP4 không tiếng, phát ở tốc độ bình thường và có thể dư vài giây ở hai đầu. Tải lại cùng khoảng giờ sẽ bỏ qua các đoạn đã lưu đủ.")
+            Text("App giữ các phần video đọc được và thử lại tối đa 3 lần cho phần thiếu trước khi bỏ qua. Giờ trên tên file có thể lệch vài giây. MP4 không tiếng, phát ở tốc độ bình thường.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)

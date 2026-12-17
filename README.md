@@ -80,6 +80,6 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 
 ## Rủi ro đã biết
 
-- **Video thẻ nhớ** tải thủ công qua FLV với hỗ trợ H.265, cần ffmpeg và ffprobe. Mỗi lần bấm tải, app chia video thành các đoạn tối đa 5 phút, tải song song tối đa 8 đoạn và thử lần lượt 4×, 2× rồi 1× tùy camera. App tự giảm số luồng nếu camera bận. Video MP4 giữ tốc độ phát bình thường. Chọn lại cùng khoảng giờ để bỏ qua các đoạn đã tải đủ. Cắt clip tự động theo sự kiện và lệnh probe-playback cũ dùng luồng riêng, vẫn để `clips.enabled = false`.
+- **Video thẻ nhớ** tải thủ công qua FLV với hỗ trợ H.265, cần ffmpeg và ffprobe. Mỗi lần bấm tải, app chia video thành các đoạn tối đa 5 phút, tải song song tối đa 8 đoạn và thử lần lượt 4×, 2× rồi 1× tùy camera. App tự giảm số luồng nếu camera bận. Video MP4 giữ tốc độ phát bình thường. Khi luồng bị đứt, app giữ phần đọc được thành các MP4 có nhãn “Một phần”, thử lại phần thiếu tối đa 3 lần rồi bỏ qua và tiếp tục tải. Chọn lại cùng khoảng giờ để tải bù các khoảng thiếu. Mốc giờ trong tên file có thể lệch vài giây so với đồng hồ trên hình. Cắt clip tự động theo sự kiện và lệnh probe-playback cũ dùng luồng riêng, vẫn để `clips.enabled = false`.
 - API EZVIZ không cho biết dung lượng thẻ nhớ, và chỉ giữ sự kiện trong 7 ngày.
 - Gói developer miễn phí của EZVIZ có giới hạn về thời hạn, số thiết bị và băng thông (xem research.md, mục R8).

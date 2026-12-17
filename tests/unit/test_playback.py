@@ -91,7 +91,7 @@ def test_worker_errors_never_echo_secrets(monkeypatch, capsys):
     assert "signed" not in output.out + output.err
 
 
-def test_retry_timeout_before_first_frame_only(tmp_path, monkeypatch):
+def test_three_retries_after_timeout_with_or_without_invalid_bytes(tmp_path, monkeypatch):
     import httpx
     import pytest
     from ezviz_monitor import playback
@@ -103,17 +103,18 @@ def test_retry_timeout_before_first_frame_only(tmp_path, monkeypatch):
         session = playback.PlaybackSession(SimpleNamespace(http=http))
         monkeypatch.setattr(session.stop, "wait", lambda delay: False)
         for partial in (False, True):
-            def read(blocks, out, seconds, progress):
+            def read(blocks, out, seconds, progress, spans):
                 if partial:
                     out.write(b"buffered video")
                 raise httpx.ReadTimeout("private-url")
 
             monkeypatch.setattr(playback, "save_tags", read)
             address.reset_mock()
-            with pytest.raises(PlaybackError, match="Chờ luồng"):
-                playback.download(session, None, START, START+timedelta(seconds=10),
-                                  tmp_path/str(partial), None)
-            assert address.call_count == (1 if partial else 2)
+            with pytest.raises(playback.MissingVideo, match="Chờ luồng"):
+                playback.record(session, None, START, START+timedelta(seconds=10),
+                                tmp_path/str(partial), Mock(), 0)
+            assert address.call_count == 4
+            assert not list(tmp_path.iterdir())
 
 
 def test_speed_negotiated_once_per_camera_job():
@@ -268,9 +269,180 @@ def test_dropped_connection_marks_only_affected_interval(monkeypatch, tmp_path):
         client = Mock(http=http)
         client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
         session = playback.PlaybackSession(client, 2)
+        monkeypatch.setattr(session.stop, "wait", lambda delay: False)
         assert playback.run_segments(session, cam, parts, tmp_path, 0) == ["06:00:00–06:05:00"]
-        client.call.assert_called_once()
+        assert client.call.call_count == 4
     assert list(tmp_path.iterdir()) == [saved]
     assert saved.read_bytes() == b"previously exported"
     assert any(e[0] == "gap" for e in events)
     assert "private-url" not in str(events)
+
+
+def test_gap_keeps_both_sides_retries_only_hole_and_resumes(tmp_path, monkeypatch):
+    import httpx
+    import pytest
+    from ezviz_monitor import playback
+
+    # 4s lead + 30s selected + 4s tail. Missing PTS [14, 24] maps to 06:00:10–20.
+    def flv(times):
+        return HEADER + b"".join(frame(i * 1000) for i in times)
+
+    data = [flv([*range(15), *range(24, 39)])] + [flv([0])] * 3 + [flv(range(19))]
+    def respond(req):
+        return httpx.Response(200, content=data.pop(0))
+
+    spans = []
+    def convert(src, dst, target, session, span):
+        spans.append((span.begin, span.end))
+        dst.write_bytes(b"video")
+        return target
+
+    monkeypatch.setattr(playback, "convert", convert)
+    monkeypatch.setattr(playback, "media_info", lambda p: ("h264", 14))
+    cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+    dest = tmp_path/"C6N_20261216_060000-060030.mp4"
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        monkeypatch.setattr(session.stop, "wait", lambda delay: False)
+        args = (session, cam, START, START+timedelta(seconds=30), dest, Mock(), 0)
+        with pytest.raises(playback.MissingVideo) as err:
+            playback.record(*args)
+        assert err.value.ranges == ["06:00:10–06:00:20"]
+        assert spans == [(0, 14), (24, 38)]
+        assert not dest.exists()
+        assert {p.name for p in tmp_path.iterdir()} == {
+            "C6N_20261216_060000-060010_partial.mp4", "C6N_20261216_060020-060030_partial.mp4"}
+        assert client.call.call_count == 4
+        assert playback.record(*args)[0] == "Đã lưu các phần"
+        assert playback.record(*args)[0] == "Đã có các phần"
+        assert client.call.call_count == 5
+        for call in client.call.call_args_list[1:]:
+            assert call.kwargs["startTime"].endswith("06:00:06")
+            assert call.kwargs["stopTime"].endswith("06:00:28")
+
+
+def test_transport_loss_keeps_prefix_and_fetches_tail(tmp_path, monkeypatch):
+    import httpx
+    from ezviz_monitor import playback
+
+    class Cut(httpx.SyncByteStream):
+        def __iter__(self):
+            yield HEADER + b"".join(frame(i * 1000) for i in range(11)) + b"truncated"
+            raise httpx.RemoteProtocolError("private-url")
+
+    def convert(src, dst, target, session, span):
+        assert not src.read_bytes().endswith(b"truncated")
+        dst.write_bytes(b"video")
+        return target
+
+    monkeypatch.setattr(playback, "convert", convert)
+    replies = [httpx.Response(200, stream=Cut()),
+               httpx.Response(200, content=HEADER + b"".join(frame(i * 1000) for i in range(23)))]
+    with httpx.Client(transport=httpx.MockTransport(lambda req: replies.pop(0))) as http:
+        cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        monkeypatch.setattr(session.stop, "wait", lambda delay: False)
+        dest = tmp_path/"C6N_20261216_060000-060020.mp4"
+        playback.record(session, cam, START, START+timedelta(seconds=20), dest, Mock(), 0)
+        assert client.call.call_count == 2
+        assert client.call.call_args.kwargs["startTime"].endswith("06:00:02")
+        assert {p.name for p in tmp_path.iterdir()} == {
+            "C6N_20261216_060000-060006_partial.mp4", "C6N_20261216_060006-060020_partial.mp4"}
+
+
+def test_repeated_keyframe_padding_does_not_shrink_a_gap(tmp_path, monkeypatch):
+    import pytest
+    from ezviz_monitor import playback
+
+    cam = SimpleNamespace(name="C6N")
+    session = playback.PlaybackSession(None, 1)
+    monkeypatch.setattr(session.stop, "wait", lambda delay: False)
+    dest = tmp_path / "C6N_20261216_060000-060020.mp4"
+    prefix = tmp_path / "C6N_20261216_060000-060010_partial.mp4"
+    prefix.write_bytes(b"saved")
+    monkeypatch.setattr(playback, "media_info", lambda path: ("h264", 14))
+    fetch = Mock(return_value=(START+timedelta(seconds=6), 18, [playback.Span(0, 5)], "Timeout"))
+    monkeypatch.setattr(playback, "download", fetch)
+    encoder = Mock()
+    monkeypatch.setattr(playback, "convert", encoder)
+    with pytest.raises(playback.MissingVideo) as exc:
+        playback.record(session, cam, START, START+timedelta(seconds=20), dest, Mock(), 0)
+    assert exc.value.ranges == ["06:00:10–06:00:20"]
+    assert fetch.call_count == 4
+    encoder.assert_not_called()
+    assert prefix.read_bytes() == b"saved"
+
+
+def test_adjacent_failures_do_not_stop_queue(tmp_path, monkeypatch):
+    from ezviz_monitor import playback
+    cam = SimpleNamespace(name="C6N")
+    session = playback.PlaybackSession(None, 1)
+    monkeypatch.setattr(session.stop, "wait", lambda delay: False)
+    calls = []
+
+    def fetch(session, cam, left, right, src, update):
+        calls.append(left.minute)
+        if left.minute < 10:
+            return left, 308, [], "Camera bận"
+        return left - playback.PADDING, 308, [playback.Span(0, 308)], ""
+
+    def convert(src, dst, target, session):
+        dst.write_bytes(b"video")
+        return target
+
+    monkeypatch.setattr(playback, "download", fetch)
+    monkeypatch.setattr(playback, "convert", convert)
+    parts = list(windows(START, START + timedelta(minutes=15)))
+    assert playback.run_segments(session, cam, parts, tmp_path, 0) == [
+        "06:00:00–06:05:00", "06:05:00–06:10:00"]
+    assert calls == [0]*4 + [5]*4 + [10]
+    assert (tmp_path/"C6N_20261216_061000-061500.mp4").is_file()
+
+
+def test_real_ffmpeg_does_not_freeze_across_a_timestamp_gap(tmp_path):
+    import shutil
+    import subprocess
+    import pytest
+    from ezviz_monitor import playback
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("requires ffmpeg and ffprobe")
+    src = tmp_path / "jump.flv"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=15:duration=4",
+        "-vf", "setpts='PTS+if(gte(T,2),5/TB,0)'", "-fps_mode", "vfr", "-c:v", "libx264",
+        "-bf", "0", "-g", "15", str(src),
+    ], check=True)
+    spans = []
+    playback.save_tags([src.read_bytes()], io.BytesIO(), 9, spans=spans)
+    assert len(spans) == 2
+    for i, span in enumerate(spans):
+        dst = tmp_path / f"{i}.mp4"
+        duration = playback.convert(src, dst, span.end - span.begin, playback.PlaybackSession(None), span)
+        assert 1.8 < duration < 2.1
+
+
+def test_cancel_retry_keeps_published_prefix(tmp_path, monkeypatch):
+    import pytest
+    from ezviz_monitor import playback
+
+    cam = SimpleNamespace(name="C6N")
+    session = playback.PlaybackSession(None, 1)
+    monkeypatch.setattr(session.stop, "wait", lambda delay: True)
+    def convert(src, dst, target, session, span):
+        dst.write_bytes(b"saved")
+        return target
+
+    monkeypatch.setattr(playback, "convert", convert)
+    fetch = Mock(return_value=(START-playback.PADDING, 308, [playback.Span(0, 19)], "Timeout"))
+    monkeypatch.setattr(playback, "download", fetch)
+    with pytest.raises(InterruptedError):
+        playback.record(session, cam, START, START+timedelta(minutes=5),
+                        tmp_path/"C6N_20261216_060000-060500.mp4", Mock(), 0)
+    fetch.assert_called_once()
+    assert (tmp_path/"C6N_20261216_060000-060015_partial.mp4").read_bytes() == b"saved"
+    assert not list(tmp_path.glob(".download-*"))

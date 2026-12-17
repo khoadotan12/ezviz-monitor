@@ -64,13 +64,15 @@ public struct PlaybackFile: Identifiable, Sendable {
                   values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
             let name = url.deletingPathExtension().lastPathComponent
             let sample = name.hasSuffix("_sample")
+            let partial = name.hasSuffix("_partial")
             let parts = name.split(separator: "_")
-            let range = parts.dropLast(sample ? 1 : 0).last?.split(separator: "-") ?? []
+            let range = parts.dropLast(sample || partial ? 1 : 0).last?.split(separator: "-") ?? []
             func stamp(_ x: Substring) -> String {
                 "\(x.prefix(2)):\(x.dropFirst(2).prefix(2)):\(x.suffix(2))"
             }
             let valid = range.count == 2 && range.allSatisfy { $0.count == 6 && $0.allSatisfy(\.isNumber) }
-            let title = valid ? range.map(stamp).joined(separator: " – ") + (sample ? " · Mẫu" : "") : name
+            let suffix = partial ? " · Một phần" : (sample ? " · Mẫu" : "")
+            let title = valid ? range.map(stamp).joined(separator: " – ") + suffix : name
             return Self(url: url, title: title, bytes: Int64(values.fileSize ?? 0))
         }.sorted { $0.url.lastPathComponent > $1.url.lastPathComponent }
     }

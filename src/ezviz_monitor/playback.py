@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import signal
 import shutil
@@ -14,6 +15,7 @@ import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,6 +33,7 @@ ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 PADDING = timedelta(seconds=4)
 CHUNK = timedelta(minutes=5)
 MAX_STREAMS = 8
+RETRIES = 3
 
 
 class PlaybackError(Exception):
@@ -39,6 +42,19 @@ class PlaybackError(Exception):
 
 class StreamBusy(PlaybackError):
     """The relay did not open a stream. No video has been written yet."""
+
+
+class MissingVideo(PlaybackError):
+    def __init__(self, missing, reason):
+        self.ranges = [f"{a:%H:%M:%S}–{b:%H:%M:%S}" for a, b in missing]
+        super().__init__(f"Đã thử lại {RETRIES} lần. Bỏ qua {', '.join(self.ranges)}. {reason}")
+
+
+@dataclass
+class Span:
+    """Interval of uninterrupted video, in seconds relative to the first frame."""
+    begin: float
+    end: float
 
 
 class Tokens:
@@ -85,7 +101,7 @@ def address(client, camera, start, end, speed=1):
     return url
 
 
-def save_tags(blocks, fp, seconds, progress=None):
+def save_tags(blocks, fp, seconds, progress=None, spans=None):
     """Write only complete FLV tags, stopping on the video clock, not HTTP EOF."""
     buf = bytearray()
     header = False
@@ -110,21 +126,31 @@ def save_tags(blocks, fp, seconds, progress=None):
                 break
             if int.from_bytes(buf[size-4:size], "big") != size - 4:
                 raise PlaybackError("Dữ liệu FLV bị lỗi.")
-            fp.write(buf[:size])
             # EZVIZ repeats the codec configuration (packet type 0, timestamp 0)
             # at keyframes. Only coded frames (packet type 1) advance time.
             if buf[0] == 9 and size >= 17 and buf[12] == 1:
                 t = ((buf[7] << 24) + int.from_bytes(buf[4:7], "big")) / 1000
                 if first is None:
                     first = t
-                if prev is not None and (t - prev > 2 or t < prev - 1):
-                    raise PlaybackError("Mốc hình bị gián đoạn. Thử tải khoảng ngắn hơn.")
+                # A backward clock makes subsequent offsets ambiguous. Keep the
+                # valid prefix. Forward gaps can be trimmed out after decoding.
+                if prev is not None and t < prev - 1:
+                    raise PlaybackError("Đồng hồ video bị đặt lại.")
+                gap = prev is not None and t - prev > 2
+                if gap and spans is None:
+                    raise PlaybackError("Mốc hình bị gián đoạn.")
+                if spans is not None:
+                    if not spans or gap:
+                        spans.append(Span(t-first, t-first))
+                    spans[-1].end = max(spans[-1].end, min(seconds, t-first))
                 prev = t
                 if progress and int(t-first) > last_report:
                     last_report = int(t-first)
                     progress(min(1, (t-first) / seconds))
                 if t - first >= seconds:
+                    fp.write(buf[:size])
                     return
+            fp.write(buf[:size])
             del buf[:size]
     got = 0 if prev is None else prev - first
     if got < seconds - 0.25:
@@ -197,29 +223,30 @@ def download(session, cam, start, end, path, progress):
     a = max(start.replace(hour=0, minute=0, second=0), start - PADDING)
     b = min(end.replace(hour=23, minute=59, second=59), end + 2 * PADDING, datetime.now(ZONE).replace(microsecond=0))
     target = (end - a).total_seconds() + min(4, (b-end).total_seconds())
-    # The relay can time out before the first frame after a previous segment.
-    # Retry a fresh signed URL once, never redownload a partial long stream silently.
-    for attempt in range(2):
-        try:
-            with session.stream(cam, a, b) as res:
-                session.check()
-                with path.open("xb") as out:
-                    def blocks():
-                        for block in res.iter_bytes():
-                            session.check()
-                            yield block
-                    save_tags(blocks(), out, target, progress)
-            return target
-        except httpx.HTTPStatusError as e:
-            raise PlaybackError(f"Lỗi HTTP {e.response.status_code} khi tải video.") from e
-        except (StreamBusy, httpx.TransportError) as e:
-            if attempt or (path.exists() and path.stat().st_size):
-                if not isinstance(e, (StreamBusy, httpx.TimeoutException)):
-                    raise PlaybackError("Mất kết nối khi tải video. Hãy tải lại đoạn này.") from e
-                raise PlaybackError("Chờ luồng quá lâu hoặc thẻ thiếu hình ở mốc này.") from e
-            path.unlink(missing_ok=True)
-            if session.stop.wait(2):
-                raise InterruptedError from None
+    spans = []
+    reason = ""
+    try:
+        with session.stream(cam, a, b) as res:
+            session.check()
+            with path.open("xb") as out:
+                def blocks():
+                    for block in res.iter_bytes():
+                        session.check()
+                        yield block
+                save_tags(blocks(), out, target, progress, spans)
+    except httpx.HTTPStatusError as exc:
+        reason = f"HTTP {exc.response.status_code} khi tải video."
+    except httpx.TimeoutException:
+        reason = "Chờ luồng quá lâu."
+    except httpx.HTTPError:
+        reason = "Mất kết nối khi tải video."
+    except EzvizError as exc:
+        reason = f"EZVIZ từ chối yêu cầu, mã {exc.code}."
+    except PlaybackError as exc:
+        reason = str(exc)
+    if len(spans) > 1 and not reason:
+        reason = "Mốc hình bị gián đoạn."
+    return a, target, spans, reason
 
 
 def media_info(path):
@@ -235,13 +262,18 @@ def media_info(path):
     return codec, float(duration) if duration != "N/A" else 0.0
 
 
-def convert(src, dst, target, session):
+def convert(src, dst, target, session, span=None):
     codec, _ = media_info(src)
     if codec not in ("h264", "hevc"):
         raise PlaybackError("Luồng không phải H.264 hoặc H.265.")
     session.check()
-    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", str(src), "-map", "0:v:0",
-           "-an", "-vf", "scale=-2:min(720\\,ih),fps=12", "-c:v", "libx264", "-crf", "23",
+    # Trim before imposing a constant frame rate. Otherwise ffmpeg fills a
+    # camera gap with copies of the last frame and hides the missing time.
+    trim = "" if span is None else f"trim=start={span.begin}:end={span.end + 0.001},setpts=PTS-STARTPTS,"
+    # trim's EOF timestamp can be the first frame AFTER a gap. Bound the
+    # encoded output as well so fps cannot hold the last frame until then.
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", str(src), "-t", str(target), "-map", "0:v:0",
+           "-an", "-vf", trim + "scale=-2:min(720\\,ih),fps=12", "-c:v", "libx264", "-crf", "23",
            "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-n", str(dst)]
     deadline = time.monotonic() + target * 2 + 60
     with sp.Popen(cmd, stdout=sp.DEVNULL, stderr=sp.DEVNULL) as proc:
@@ -253,8 +285,8 @@ def convert(src, dst, target, session):
     if proc.returncode:
         raise PlaybackError("Không giải mã được luồng thẻ nhớ.")
     codec, duration = media_info(dst)
-    if codec != "h264" or duration < target - 0.5:
-        raise PlaybackError(f"Video bị thiếu, chỉ có {duration:.1f} giây.")
+    if codec != "h264" or abs(duration - target) > 0.5:
+        raise PlaybackError(f"Thời lượng video không đúng ({duration:.1f}/{target:.1f} giây).")
     return duration
 
 
@@ -268,22 +300,120 @@ def record(session, cam, start, end, dest, report, min_free):
     lead = min(4, (start-start.replace(hour=0, minute=0, second=0)).total_seconds())
     tail = min(4, (end.replace(hour=23, minute=59, second=59)-end).total_seconds())
     if dest.exists():
-        codec, duration = media_info(dest)
+        try:
+            codec, duration = media_info(dest)
+        except (sp.TimeoutExpired, ValueError) as exc:
+            raise PlaybackError("Không kiểm tra được file cũ. Giữ nguyên file này.") from exc
         if codec == "h264" and duration >= seconds + lead + tail - 0.5:
             return "Đã có", duration
         raise PlaybackError("File trùng tên chưa đủ thời lượng. Hãy đổi tên file cũ.")
-    if shutil.disk_usage(dest.parent).free < (min_free+1)*1024**3:
-        raise PlaybackError("Không đủ chỗ trống để tải và chuyển đổi video.")
-    with tempfile.TemporaryDirectory(prefix=".download-", dir=dest.parent) as folder:
-        src, dst = Path(folder)/"source.flv", Path(folder)/"out.mp4"
-        target = download(session, cam, start, end, src, lambda f: report("Đang tải", f*0.94))
-        with session.encoders:
-            session.check()
-            report("Đang chuyển sang MP4", 0.95)
-            duration = convert(src, dst, target, session)
+    missing = [(start, end)]
+    for left, right in saved_parts(dest, start, end):
+        missing = subtract(missing, left, right)
+    if not missing:
+        return "Đã có các phần", seconds
+
+    def progress():
+        return 1 - sum((y-x).total_seconds() for x, y in missing) / seconds
+
+    reason = ""
+    for attempt in range(RETRIES + 1):
+        if attempt:
+            report(f"Thử lại {attempt}/{RETRIES}", progress())
+            if session.stop.wait(2 ** (attempt-1)):
+                raise InterruptedError
+        # Each round only requests holes left by previous attempts. A short
+        # successful prefix must never reset the retry budget.
+        for left, right in list(missing):
+            if shutil.disk_usage(dest.parent).free < (min_free+1)*1024**3:
+                raise PlaybackError("Không đủ chỗ trống để tải và chuyển đổi video.")
+            with tempfile.TemporaryDirectory(prefix=".download-", dir=dest.parent) as folder:
+                src = Path(folder) / "source.flv"
+                base = progress()
+                weight = (right-left).total_seconds() / seconds
+
+                def update(f):
+                    report("Đang tải" if not attempt else f"Thử lại {attempt}/{RETRIES}",
+                           base + weight * f * 0.94)
+
+                origin, target, spans, error = download(session, cam, left, right, src, update)
+                session.check()
+                reason = error or reason
+                whole = not error and left == start and right == end
+                for i, span in enumerate(spans):
+                    # Keep the extra keyframe padding in the file but only
+                    # count whole seconds inside the requested interval.
+                    begin = max(left, origin + timedelta(seconds=math.ceil(span.begin)))
+                    finish = min(right, origin + timedelta(seconds=math.floor(span.end)))
+                    if begin >= finish:
+                        continue
+                    # On a failed repair the relay can repeat the same lead-in
+                    # keyframe a few seconds earlier. Don't advance the bounds
+                    # of an existing hole based solely on that overlap.
+                    if (error and finish - begin <= PADDING
+                            and ((begin == left and left > start) or (finish == right and right < end))):
+                        continue
+                    dst = Path(folder) / f"part-{i}.mp4"
+                    out = dest if whole else dest.with_name(
+                        f"{cam.name}_{begin:%Y%m%d_%H%M%S}-{finish:%H%M%S}_partial.mp4")
+                    try:
+                        report("Đang chuyển sang MP4", progress())
+                        duration = publish(session, src, dst, out, target, None if whole else span)
+                    except FileExistsError:
+                        reason = "File trùng tên, giữ nguyên bản đã lưu."
+                        continue
+                    except (PlaybackError, sp.TimeoutExpired) as exc:
+                        reason = str(exc) if isinstance(exc, PlaybackError) else "Chuyển video quá hạn."
+                        continue
+                    if whole:
+                        return "Đã lưu", duration
+                    missing = subtract(missing, begin, finish)
+                    report(f"Đã giữ {begin:%H:%M:%S}–{finish:%H:%M:%S}", progress(), "partial")
+        if not missing:
+            return "Đã lưu các phần", seconds
+    raise MissingVideo(missing, reason)
+
+
+def publish(session, src, dst, out, target, span):
+    with session.encoders:
         session.check()
-        os.link(dst, dest)  # Atomic publish, never replace another export.
-        return "Đã lưu", duration
+        if span is None:
+            duration = convert(src, dst, target, session)
+        else:
+            duration = convert(src, dst, span.end - span.begin, session, span)
+    session.check()
+    os.link(dst, out)  # Publish verified MP4s without replacing other exports.
+    return duration
+
+
+def subtract(intervals, begin, finish):
+    remaining = []
+    for left, right in intervals:
+        if finish <= left or begin >= right:
+            remaining.append((left, right))
+            continue
+        if left < begin:
+            remaining.append((left, begin))
+        if finish < right:
+            remaining.append((finish, right))
+    return remaining
+
+
+def saved_parts(dest, start, end):
+    prefix = dest.stem.rsplit("_", 1)[0] + "_"
+    for path in dest.parent.glob("*_partial.mp4"):
+        if not path.name.startswith(prefix) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            stamps = path.name[len(prefix):-len("_partial.mp4")].split("-")
+            a, b = (datetime.combine(start.date(), datetime.strptime(t, "%H%M%S").time(), ZONE)
+                    for t in stamps)
+            if a < b and a < end and b > start:
+                codec, duration = media_info(path)
+                if codec == "h264" and duration >= (b-a).total_seconds() - 0.5:
+                    yield a, b
+        except (ValueError, PlaybackError, sp.TimeoutExpired):
+            continue
 
 
 def export(camera, day, begin, finish):
@@ -312,8 +442,9 @@ def export(camera, day, begin, finish):
         session = PlaybackSession(client, workers)
         failures = run_segments(session, cam, parts, folder, cfg.disk.min_free_gb)
     if failures:
-        raise PlaybackError("Thiếu " + ", ".join(failures) + ". Tải lại cùng khoảng giờ để thử lại.")
-    emit("done", f"{cam.name} · {day} · {begin}–{finish} · Đã có đủ {len(parts)} file MP4.", 1)
+        raise PlaybackError(f"Đã xử lý xong. Bỏ qua {len(failures)} khoảng còn thiếu. "
+                            "Xem chi tiết trong Các khoảng bị thiếu.")
+    emit("done", f"{cam.name} · {day} · {begin}–{finish} · Đã có đủ {len(parts)} khoảng video.", 1)
 
 
 def run_segments(session, cam, parts, folder, min_free):
@@ -321,7 +452,7 @@ def run_segments(session, cam, parts, folder, min_free):
     total = sum(weights)
     completed = [0.0] * len(parts)
     lock = threading.Lock()
-    failures = {}
+    failures = []
     finished = 0
     last_update = 0.0
 
@@ -329,7 +460,7 @@ def run_segments(session, cam, parts, folder, min_free):
         nonlocal finished, last_update
         with lock:
             completed[i] = max(completed[i], weights[i] * fraction)
-            if phase == "segment":
+            if phase in ("segment", "gap"):
                 finished += 1
             now = time.monotonic()
             if phase == "running" and now - last_update < 0.3:
@@ -340,7 +471,7 @@ def run_segments(session, cam, parts, folder, min_free):
             if session.active:
                 status += f" · yêu cầu {session.speed}×"
             label = f"{cam.name} · {a:%H:%M:%S}–{b:%H:%M:%S}"
-            if phase == "running" and session.active:
+            if phase == "running" and action == "Đang tải" and session.active:
                 label = cam.name
             emit(phase, f"{action} · {label} · {status}", sum(completed) / total)
 
@@ -349,15 +480,15 @@ def run_segments(session, cam, parts, folder, min_free):
         a, b = parts[i]
         dest = folder / f"{cam.name}_{a:%Y%m%d_%H%M%S}-{b:%H%M%S}.mp4"
         report(i, "Kiểm tra", 0)
-        return record(session, cam, a, b, dest, lambda action, f: report(i, action, f), min_free)
+        return record(session, cam, a, b, dest,
+                      lambda action, f, phase="running": report(i, action, f, phase), min_free)
 
-    stop_scheduling = False
     pending = {}
     next_index = 0
     with ThreadPoolExecutor(max_workers=session.limit) as pool:
         try:
             while pending or next_index < len(parts):
-                while len(pending) < session.limit and next_index < len(parts) and not stop_scheduling:
+                while len(pending) < session.limit and next_index < len(parts):
                     pending[pool.submit(work, next_index)] = next_index
                     next_index += 1
                 if not pending:
@@ -369,21 +500,16 @@ def run_segments(session, cam, parts, folder, min_free):
                     try:
                         action, duration = future.result()
                     except PlaybackError as exc:
-                        failures[i] = f"{a:%H:%M:%S}–{b:%H:%M:%S}"
-                        report(i, f"Thiếu đoạn. {exc}", 1, "gap")
-                        # Completion order differs from camera time. Let other
-                        # in-flight segments finish even after two adjacent gaps.
-                        if i - 1 in failures or i + 1 in failures:
-                            stop_scheduling = True
+                        failures.extend(exc.ranges if isinstance(exc, MissingVideo)
+                                        else [f"{a:%H:%M:%S}–{b:%H:%M:%S}"])
+                        report(i, str(exc), 1, "gap")
                     else:
                         report(i, f"{action} ({duration:.1f}s)", 1, "segment")
         finally:
             session.stop.set()
             for future in pending:
                 future.cancel()
-    if next_index < len(parts):
-        failures[next_index] = f"{parts[next_index][0]:%H:%M:%S}–{parts[-1][1]:%H:%M:%S}"
-    return sorted(failures.values())
+    return sorted(failures)
 
 
 def watch_parent():
