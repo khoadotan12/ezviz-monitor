@@ -34,6 +34,8 @@ PADDING = timedelta(seconds=4)
 CHUNK = timedelta(minutes=5)
 MAX_STREAMS = 8
 RETRIES = 3
+# A work folder untouched this long belongs to a worker that was killed.
+STALE_WORK = timedelta(minutes=30)
 
 
 class PlaybackError(Exception):
@@ -101,8 +103,14 @@ def address(client, camera, start, end, speed=1):
     return url
 
 
-def save_tags(blocks, fp, seconds, progress=None, spans=None):
-    """Write only complete FLV tags, stopping on the video clock, not HTTP EOF."""
+def save_tags(blocks, fp, seconds, progress=None, spans=None, minimum=None):
+    """Write only complete FLV tags, stopping on the video clock, not HTTP EOF.
+
+    Stops once `seconds` of video are written. If the stream ends first, at
+    least `minimum` seconds (default `seconds`) must have arrived. Returns the
+    length written, measured from the first coded frame.
+    """
+    need = seconds if minimum is None else minimum
     buf = bytearray()
     header = False
     first = prev = None
@@ -149,12 +157,13 @@ def save_tags(blocks, fp, seconds, progress=None, spans=None):
                     progress(min(1, (t-first) / seconds))
                 if t - first >= seconds:
                     fp.write(buf[:size])
-                    return
+                    return t - first
             fp.write(buf[:size])
             del buf[:size]
     got = 0 if prev is None else prev - first
-    if got < seconds - 0.25:
-        raise PlaybackError(f"Luồng dừng sớm ở {got:.1f}/{seconds:.1f} giây.")
+    if got < need - 0.25:
+        raise PlaybackError(f"Luồng dừng sớm ở {got:.1f}/{need:.1f} giây.")
+    return got
 
 
 class PlaybackSession:
@@ -169,6 +178,18 @@ class PlaybackSession:
         self.opening = threading.Lock()
         self.capacity = threading.Condition()
         self.encoders = threading.Semaphore(2)
+        self.responses = set()
+
+    def abort(self):
+        """Stop every worker, closing open streams so a stalled read ends now."""
+        self.stop.set()
+        with self.capacity:
+            responses = list(self.responses)
+        for response in responses:
+            try:
+                response.close()
+            except Exception:
+                pass
 
     def check(self):
         if self.stop.is_set():
@@ -210,11 +231,13 @@ class PlaybackSession:
                     raise StreamBusy("Chờ luồng quá lâu hoặc camera đang bận.") from exc
                 with self.capacity:
                     self.active += 1
+                    self.responses.add(response)
             try:
                 yield response
             finally:
                 with self.capacity:
                     self.active -= 1
+                    self.responses.discard(response)
                     self.capacity.notify_all()
 
 
@@ -223,8 +246,13 @@ def download(session, cam, start, end, path, progress):
     a = max(start.replace(hour=0, minute=0, second=0), start - PADDING)
     b = min(end.replace(hour=23, minute=59, second=59), end + 2 * PADDING, datetime.now(ZONE).replace(microsecond=0))
     target = (end - a).total_seconds() + min(4, (b-end).total_seconds())
+    # The relay can start at a keyframe before `a`, shifting the whole file
+    # earlier. Read the full requested tail so the end of the interval stays
+    # inside the file, and accept a stream that ends anywhere after `target`.
+    full = max(target, (b - a).total_seconds())
     spans = []
     reason = ""
+    recorded = target
     try:
         with session.stream(cam, a, b) as res:
             session.check()
@@ -233,11 +261,16 @@ def download(session, cam, start, end, path, progress):
                     for block in res.iter_bytes():
                         session.check()
                         yield block
-                save_tags(blocks(), out, target, progress, spans)
+                recorded = save_tags(blocks(), out, full, progress, spans, minimum=target)
     except httpx.HTTPStatusError as exc:
         reason = f"HTTP {exc.response.status_code} khi tải video."
     except httpx.TimeoutException:
-        reason = "Chờ luồng quá lâu."
+        # A relay that stays open after the last frame is fine once the
+        # required length has arrived without a gap.
+        if len(spans) == 1 and spans[0].begin == 0 and spans[0].end >= target - 0.25:
+            recorded = spans[0].end
+        else:
+            reason = "Chờ luồng quá lâu."
     except httpx.HTTPError:
         reason = "Mất kết nối khi tải video."
     except EzvizError as exc:
@@ -246,7 +279,7 @@ def download(session, cam, start, end, path, progress):
         reason = str(exc)
     if len(spans) > 1 and not reason:
         reason = "Mốc hình bị gián đoạn."
-    return a, target, spans, reason
+    return a, (recorded if not reason else target), spans, reason
 
 
 def media_info(path):
@@ -332,7 +365,7 @@ def record(session, cam, start, end, dest, report, min_free):
                 base = progress()
                 weight = (right-left).total_seconds() / seconds
 
-                def update(f):
+                def update(f, attempt=attempt, base=base, weight=weight):
                     report("Đang tải" if not attempt else f"Thử lại {attempt}/{RETRIES}",
                            base + weight * f * 0.94)
 
@@ -434,6 +467,7 @@ def export(camera, day, begin, finish):
         raise PlaybackError("Cần cài ffmpeg và ffprobe trên Mac (brew install ffmpeg).")
     folder = cfg.data_dir / "playback" / cam.name / start.date().isoformat()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    remove_stale_work(folder)
     free_gb = shutil.disk_usage(folder).free // 1024**3 - cfg.disk.min_free_gb
     # Allow resume even when only previously completed files fit.
     workers = max(1, min(MAX_STREAMS, len(parts), int(free_gb)))
@@ -445,6 +479,20 @@ def export(camera, day, begin, finish):
         raise PlaybackError(f"Đã xử lý xong. Bỏ qua {len(failures)} khoảng còn thiếu. "
                             "Xem chi tiết trong Các khoảng bị thiếu.")
     emit("done", f"{cam.name} · {day} · {begin}–{finish} · Đã có đủ {len(parts)} khoảng video.", 1)
+
+
+def remove_stale_work(folder, now=None):
+    """Delete `.download-*` folders left by a worker that was killed (SIGKILL, crash)."""
+    now = time.time() if now is None else now
+    for work in folder.glob(".download-*"):
+        if work.is_symlink() or not work.is_dir():
+            continue
+        try:
+            newest = max([work.stat().st_mtime] + [p.stat().st_mtime for p in work.iterdir()])
+        except OSError:
+            continue
+        if now - newest > STALE_WORK.total_seconds():
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def run_segments(session, cam, parts, folder, min_free):
@@ -506,7 +554,7 @@ def run_segments(session, cam, parts, folder, min_free):
                     else:
                         report(i, f"{action} ({duration:.1f}s)", 1, "segment")
         finally:
-            session.stop.set()
+            session.abort()
             for future in pending:
                 future.cancel()
     return sorted(failures)

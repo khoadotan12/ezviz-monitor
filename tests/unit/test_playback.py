@@ -35,7 +35,7 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(len(parts), 36)
         self.assertEqual(parts[0][0], START)
         self.assertEqual(parts[-1][1], START+timedelta(hours=3))
-        self.assertTrue(all(a[1] == b[0] for a,b in zip(parts, parts[1:])))
+        self.assertTrue(all(a[1] == b[0] for a,b in zip(parts, parts[1:], strict=False)))
         with self.assertRaises(PlaybackError):
             list(windows(START, START))
 
@@ -103,7 +103,7 @@ def test_three_retries_after_timeout_with_or_without_invalid_bytes(tmp_path, mon
         session = playback.PlaybackSession(SimpleNamespace(http=http))
         monkeypatch.setattr(session.stop, "wait", lambda delay: False)
         for partial in (False, True):
-            def read(blocks, out, seconds, progress, spans):
+            def read(blocks, out, seconds, progress, spans, partial=partial, **kwargs):
                 if partial:
                     out.write(b"buffered video")
                 raise httpx.ReadTimeout("private-url")
@@ -127,7 +127,7 @@ def test_speed_negotiated_once_per_camera_job():
     for accepted, expected in [(4, ["4", "4"]), (2, ["4", "2", "2"]), (1, ["4", "2", None, None])]:
         client = Mock()
 
-        def get_url(path, **params):
+        def get_url(path, accepted=accepted, **params):
             if int(params.get("playbackSpeed", 1)) > accepted:
                 raise error_for(10001)
             return {"data": {"url": "https://test.invalid/a.flv"}}
@@ -446,3 +446,92 @@ def test_cancel_retry_keeps_published_prefix(tmp_path, monkeypatch):
     fetch.assert_called_once()
     assert (tmp_path/"C6N_20261216_060000-060015_partial.mp4").read_bytes() == b"saved"
     assert not list(tmp_path.glob(".download-*"))
+
+
+def test_read_full_tail_so_keyframe_snap_cannot_cut_the_end():
+    from ezviz_monitor import playback
+
+    # 06:00:00–06:00:30 asks for 05:59:56–06:00:38: target 38 s, full window 42 s.
+    # A stream that started at an earlier keyframe keeps sending past 38 s.
+    long = HEADER + b"".join(frame(i * 1000) for i in range(45))
+    out = io.BytesIO()
+    assert playback.save_tags([long], out, 42, minimum=38) == 42
+    # A stream that ends between the minimum and the full window is accepted.
+    short = HEADER + b"".join(frame(i * 1000) for i in range(39))
+    assert playback.save_tags([short], io.BytesIO(), 42, minimum=38) == 38
+    import pytest
+    with pytest.raises(PlaybackError):
+        playback.save_tags([HEADER + b"".join(frame(i * 1000) for i in range(30))], io.BytesIO(), 42, minimum=38)
+
+
+def test_whole_segment_uses_recorded_length(tmp_path, monkeypatch):
+    import httpx
+    from ezviz_monitor import playback
+
+    lengths = []
+
+    def convert(src, dst, target, session):
+        lengths.append(target)
+        dst.write_bytes(b"video")
+        return target
+
+    monkeypatch.setattr(playback, "convert", convert)
+    body = HEADER + b"".join(frame(i * 1000) for i in range(45))
+    with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=body))) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+        dest = tmp_path / "C6N_20261216_060000-060030.mp4"
+        assert playback.record(session, cam, START, START + timedelta(seconds=30), dest, Mock(), 0)[0] == "Đã lưu"
+    assert lengths == [42]
+
+
+def test_timeout_after_required_length_is_not_an_error(tmp_path, monkeypatch):
+    import httpx
+    from ezviz_monitor import playback
+
+    class Stalls(httpx.SyncByteStream):
+        def __iter__(self):
+            yield HEADER + b"".join(frame(i * 1000) for i in range(39))
+            raise httpx.ReadTimeout("private-url")
+
+    with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, stream=Stalls()))) as http:
+        client = Mock(http=http)
+        client.call.return_value = {"data": {"url": "https://test.invalid/a.flv"}}
+        session = playback.PlaybackSession(client)
+        cam = SimpleNamespace(name="C6N", serial="demo", channel=1)
+        origin, target, spans, reason = playback.download(
+            session, cam, START, START + timedelta(seconds=30), tmp_path / "s.flv", None)
+    assert reason == "" and target == 38 and len(spans) == 1
+
+
+def test_stale_work_folders_are_removed(tmp_path):
+    import os
+    from ezviz_monitor import playback
+
+    old = tmp_path / ".download-old"
+    old.mkdir()
+    (old / "source.flv").write_bytes(b"x")
+    fresh = tmp_path / ".download-new"
+    fresh.mkdir()
+    (fresh / "source.flv").write_bytes(b"x")
+    keep = tmp_path / "C6N_20261216_060000-060500.mp4"
+    keep.write_bytes(b"video")
+    past = 1_000_000
+    for path in (old, old / "source.flv"):
+        os.utime(path, (past, past))
+    playback.remove_stale_work(tmp_path, now=past + 31 * 60)
+    assert not old.exists()
+    assert fresh.exists() and keep.exists()
+
+
+def test_abort_closes_open_streams():
+    from ezviz_monitor import playback
+
+    session = playback.PlaybackSession(None)
+    response = Mock()
+    session.responses.add(response)
+    session.abort()
+    assert session.stop.is_set()
+    response.close.assert_called_once()
