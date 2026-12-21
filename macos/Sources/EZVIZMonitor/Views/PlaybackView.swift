@@ -191,7 +191,7 @@ struct PlaybackView: View {
                 job.camera = model.state?.cameras.first(where: { $0.enabled && $0.door })?.name ?? names.first ?? ""
             }
         }
-        .task(id: "\(folder?.path ?? "")/\(job.refresh)") {
+        .task(id: "\(folder?.path ?? "")/\(job.refresh)/\(model.playbackSavedTick)") {
             guard let folder else { files = []; return }
             let result = await Task.detached { PlaybackFile.list(in: folder) }.value
             if !Task.isCancelled { files = result }

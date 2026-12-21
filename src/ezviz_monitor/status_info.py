@@ -129,9 +129,12 @@ def clip_progress(config: Config, state: StateDB | None) -> dict[str, Any] | Non
 
 
 def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: Any = None,
-                started_at: datetime | None = None) -> dict[str, Any]:
+                started_at: datetime | None = None, playback: Any = None) -> dict[str, Any]:
+    from ezviz_monitor.monitor.auto_playback import playback_status
+
     now = clock.now()
     modes = Modes(config)
+    auto = playback_status(config, state, clock, playback)
     cams: list[dict[str, Any]] = []
     next_any: datetime | None = None
     last_sync: str | None = state.latest_poll_at() if state else None
@@ -141,7 +144,10 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         next_at = snapshots.next_capture_at(cam) if snapshots else None
         if next_at and (next_any is None or next_at < next_any):
             next_any = next_at
-        image = st.get("last_capture_image") or latest_snapshot(config.data_dir, cam.name)
+        image = st.get("last_capture_image")
+        if not image or not (config.data_dir / image).is_file():
+            # Ảnh cũ đã bị dọn (giữ 72 giờ): dùng ảnh mới nhất còn lại.
+            image = latest_snapshot(config.data_dir, cam.name)
         cams.append({
             "name": cam.name,
             "serial_tail": cam.serial[-4:],
@@ -157,6 +163,7 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
             "next_capture_at": _iso_or_none(next_at),
             "last_error": st.get("last_capture_error"),
             "sd": sd_text(st) if state else None,
+            "auto_playback": auto.get(cam.name),
         })
     if last_sync:
         try:
@@ -179,4 +186,5 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "cameras": cams,
         "clips": clip_progress(config, state),
         "disk_free_gb": disk_free_gb(config.data_dir),
+        "media_retention_hours": config.media_retention_hours,
     }

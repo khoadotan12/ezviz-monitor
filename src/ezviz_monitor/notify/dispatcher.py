@@ -135,6 +135,29 @@ class Dispatcher:
         self.state.outbox_delete([r["id"] for r in expired])
 
 
+# ---------------------------------------------------------------- tin cũ trong hàng đợi (005 §5)
+
+LEGACY_DETECTION_PREFIXES = ("☀️ Tổng kết", "📥 Trong lúc Mac tắt")
+LEGACY_DETECTION_LABELS = ("Phát hiện chuyển động", "Vượt đường kẻ", "Xâm nhập vùng", "phát hiện người")
+
+
+def is_legacy_detection(payload: dict[str, Any]) -> bool:
+    """Tin phát hiện người/chuyển động hoặc tổng kết số người do bản cũ xếp hàng chờ gửi Telegram."""
+    title = str(payload.get("title") or "")
+    if title.startswith(LEGACY_DETECTION_PREFIXES):
+        return True
+    return title.startswith("🚨") and any(label in title for label in LEGACY_DETECTION_LABELS)
+
+
+def purge_legacy_detection(state: StateDB) -> int:
+    """Bỏ các tin phát hiện người còn chờ gửi từ bản trước; tin camera offline, thẻ nhớ, lỗi API giữ nguyên."""
+    ids = [row["id"] for row in state.outbox_pending() if is_legacy_detection(row["payload"])]
+    if ids:
+        state.outbox_delete(ids)
+        log.info("Bỏ %d tin phát hiện người cũ còn chờ gửi Telegram (bản mới chỉ báo tải video)", len(ids))
+    return len(ids)
+
+
 # ---------------------------------------------------------------- gộp tin bất thường (FR-015)
 
 

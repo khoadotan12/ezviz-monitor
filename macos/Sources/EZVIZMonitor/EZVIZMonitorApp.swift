@@ -19,9 +19,6 @@ struct EZVIZMonitorApp: App {
                 Button("Bắt đầu giám sát") { Task { await delegate.model.start() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .disabled(delegate.model.status.isActive)
-                Button("Dừng giám sát") { Task { await delegate.model.stop() } }
-                    .keyboardShortcut(".", modifiers: [.command])
-                    .disabled(!delegate.model.status.isActive)
             }
         }
 
@@ -54,10 +51,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.startPeriodicRefresh()
         Task {
             await model.reloadAll()
-            if model.startOnLaunch, model.workspace != nil, model.launchAgent?.running != true {
-                await model.start()
+            await model.autoStartIfNeeded()
+        }
+        // Mac thức dậy trong giờ mở cửa: tự bắt đầu (nếu đợt mở cửa này chưa tự bắt đầu).
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [model] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                await model.autoStartIfNeeded()
             }
         }
+        SmokeHarness.run(model: model, delegate: self)
     }
 
     /// Đóng cửa sổ chỉ ẩn app; giám sát tiếp tục, app vẫn ở Dock.

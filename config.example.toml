@@ -1,11 +1,12 @@
 # Thư mục dữ liệu đưa cho ChatGPT. Tương đối với thư mục dự án.
 data_dir = "data"
-retention_days = 30
+retention_days = 30            # events.jsonl và clip
+media_retention_hours = 72     # ảnh snapshots/ và video playback/: app tự xoá file cũ hơn số giờ này
 
 [schedule]
 open_start = "06:00"          # giờ mở cửa = khung đếm khách
-open_end = "12:00"
-daily_job_delay_minutes = 15  # chờ sau open_end rồi mới cắt clip và gửi tổng kết
+open_end = "13:30"
+daily_job_delay_minutes = 15  # chờ sau open_end rồi mới cắt clip và ghi coverage
 alarm_poll_seconds = 60
 status_poll_seconds = 120
 sd_check_hours = 6
@@ -33,6 +34,9 @@ keep_source = false
 [disk]
 min_free_gb = 5
 
+[playback]                    # tự tải video thẻ nhớ giờ mở cửa theo khung 30 phút (005)
+auto = true                   # false = tắt cho mọi camera; tắt riêng một camera: auto_playback = false
+
 [[cameras]]
 name = "C6N"
 serial = "XXXXXXXXX"
@@ -43,3 +47,4 @@ door_description = "Cửa chính, camera nhìn từ trong ra ngoài"
 [[cameras]]
 name = "H3C"
 serial = "YYYYYYYYY"
+snapshot_seconds = 300        # 5 phút; C6N (camera cửa) theo door_snapshot_seconds

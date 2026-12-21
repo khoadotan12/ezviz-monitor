@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -85,6 +86,8 @@ class EzvizClient:
         self.http = http or http_client(timeout=30)
         self._backoff_s = 0
         self._blocked_until_ms = 0
+        # Luồng tải video nền (005) gọi API song song với luồng chính: chỉ một luồng làm mới token.
+        self._token_lock = threading.RLock()
         register_secret(secrets.ezviz_app_key)
         register_secret(secrets.ezviz_app_secret)
         existing = tokens.get_token()
@@ -106,10 +109,12 @@ class EzvizClient:
         return {"access_token": token, "area_domain": area, "expire_at_ms": expire}
 
     def _token(self) -> dict[str, Any]:
-        token = self.tokens.get_token()
-        if not token or not token.get("access_token") or token["expire_at_ms"] - self.clock.now_ms() < TOKEN_REFRESH_MARGIN_MS:
-            token = self.refresh_token()
-        return token
+        with self._token_lock:
+            token = self.tokens.get_token()
+            if (not token or not token.get("access_token")
+                    or token["expire_at_ms"] - self.clock.now_ms() < TOKEN_REFRESH_MARGIN_MS):
+                token = self.refresh_token()
+            return token
 
     @property
     def area_domain(self) -> str:
@@ -145,7 +150,13 @@ class EzvizClient:
         try:
             body = self._post(f"{token['area_domain']}{path}", {"accessToken": token["access_token"], **params})
         except TokenExpired:
-            token = self.refresh_token()
+            with self._token_lock:
+                current = self.tokens.get_token()
+                # Luồng khác vừa làm mới thì dùng token đó, không xin thêm token nữa.
+                if current and current.get("access_token") != token["access_token"]:
+                    token = current
+                else:
+                    token = self.refresh_token()
             body = self._post(f"{token['area_domain']}{path}", {"accessToken": token["access_token"], **params})
         self._backoff_s = 0
         return body

@@ -17,7 +17,6 @@ struct SettingsView: View {
                     CamerasTab(info: s).tabItem { Label("Camera", systemImage: "video") }
                     NotificationsTab(info: s).tabItem { Label("Thông báo", systemImage: "bell") }
                     ConnectionTab(info: s).tabItem { Label("Kết nối", systemImage: "network") }
-                    CodexTab().tabItem { Label("Codex", systemImage: "sparkles") }
                 }
                 .frame(width: 640)
                 .id(s.project)
@@ -74,6 +73,7 @@ private struct GeneralTab: View {
     let info: SettingsInfo
     @State private var dataDir = ""
     @State private var retention = 30
+    @State private var mediaHours = 72
 
     var body: some View {
         @Bindable var model = model
@@ -93,7 +93,10 @@ private struct GeneralTab: View {
                 }
                 Text("Đường dẫn tương đối tính từ thư mục dự án. Thư mục dữ liệu không được chứa .env. Đổi thư mục không di chuyển dữ liệu cũ.")
                     .font(.caption).foregroundStyle(.secondary)
-                Stepper("Lưu dữ liệu \(retention) ngày", value: $retention, in: 1...365)
+                Stepper("Lưu events.jsonl và clip \(retention) ngày", value: $retention, in: 1...365)
+                Stepper("Giữ ảnh và video thẻ nhớ \(mediaHours) giờ", value: $mediaHours, in: 1...720, step: 1)
+                Text("Ảnh trong snapshots/ và video trong playback/ cũ hơn số giờ này được app tự xoá (mỗi giờ, khi bắt đầu và khi Mac thức dậy). Không đụng tới file đang tải, file lạ hay thư mục khác.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Khởi động") {
                 Toggle("Mở EZVIZ Monitor khi đăng nhập", isOn: Binding(
@@ -105,18 +108,21 @@ private struct GeneralTab: View {
                         Button("Mở Cài đặt") { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
-                Toggle("Bắt đầu giám sát khi mở app", isOn: $model.startOnLaunch)
+                Text("Trong giờ mở cửa, app tự bắt đầu giám sát khi mở, khi tới giờ mở cửa và khi Mac thức dậy. Giám sát chỉ dừng khi bạn thoát app.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             SaveBar(changes: {
-                var c: [String: Any] = ["retention_days": retention]
+                var c: [String: Any] = ["retention_days": retention, "media_retention_hours": mediaHours]
                 if dataDir != relativeDataDir { c["data_dir"] = dataDir }
                 return c
-            }, dirty: dataDir != relativeDataDir || retention != info.retentionDays)
+            }, dirty: dataDir != relativeDataDir || retention != info.retentionDays
+                || mediaHours != (info.mediaRetentionHours ?? 72))
         }
         .formStyle(.grouped)
         .onAppear {
             dataDir = relativeDataDir
             retention = info.retentionDays
+            mediaHours = info.mediaRetentionHours ?? 72
             model.loginItemStatus = SMAppService.mainApp.status
         }
     }
@@ -140,6 +146,7 @@ private struct ScheduleTab: View {
     @State private var openStart = Date()
     @State private var openEnd = Date()
     @State private var intervals: [String: Int] = [:]   // serial → -1 (mặc định) | 0 (tắt) | giây
+    @State private var autoPlayback: [String: Bool] = [:]  // serial → tự tải video thẻ nhớ
 
     static let choices = [30, 60, 120, 300, 600, 900, 1800, 3600]
 
@@ -148,7 +155,7 @@ private struct ScheduleTab: View {
             Section("Giờ mở cửa (khung đếm khách)") {
                 DatePicker("Mở cửa", selection: $openStart, displayedComponents: .hourAndMinute)
                 DatePicker("Đóng cửa", selection: $openEnd, displayedComponents: .hourAndMinute)
-                Text("Ảnh định kỳ chỉ chụp trong khung giờ này. Ngoài giờ: chỉ báo và lưu sự kiện bất thường.")
+                Text("Ảnh định kỳ và video thẻ nhớ chỉ lấy trong khung giờ này (mặc định 06:00–13:30). Ngoài giờ: chỉ lưu sự kiện; thông báo phát hiện người đã tắt.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Chu kỳ chụp ảnh định kỳ") {
@@ -166,6 +173,15 @@ private struct ScheduleTab: View {
                 Text("Tối thiểu \(info.minSnapshotSeconds) giây để tránh giới hạn lượt gọi của EZVIZ.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Tự tải video thẻ nhớ") {
+                ForEach(info.cameras) { cam in
+                    Toggle(cam.name + (cam.door ? " · cửa" : ""), isOn: Binding(
+                        get: { autoPlayback[cam.serial] ?? true }, set: { autoPlayback[cam.serial] = $0 }))
+                        .disabled(!cam.enabled)
+                }
+                Text("Khi đang giám sát, app tải video giờ mở cửa theo khung 30 phút, sau khi khung kết thúc 8 giây; khung cuối tải sau giờ đóng cửa. Mở máy muộn thì tải bù từ đầu ngày. Độc lập với ảnh định kỳ.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             SaveBar(changes: changes, dirty: isDirty)
         }
         .formStyle(.grouped)
@@ -180,6 +196,7 @@ private struct ScheduleTab: View {
         openStart = date(info.openStart)
         openEnd = date(info.openEnd)
         intervals = Dictionary(uniqueKeysWithValues: info.cameras.map { ($0.serial, $0.snapshotSeconds ?? -1) })
+        autoPlayback = Dictionary(uniqueKeysWithValues: info.cameras.map { ($0.serial, $0.autoPlayback ?? true) })
     }
 
     private func date(_ hhmm: String) -> Date {
@@ -194,6 +211,7 @@ private struct ScheduleTab: View {
     private var isDirty: Bool {
         hhmm(openStart) != info.openStart || hhmm(openEnd) != info.openEnd
             || info.cameras.contains { (intervals[$0.serial] ?? -1) != ($0.snapshotSeconds ?? -1) }
+            || info.cameras.contains { (autoPlayback[$0.serial] ?? true) != ($0.autoPlayback ?? true) }
     }
 
     private func changes() -> [String: Any] {
@@ -201,6 +219,7 @@ private struct ScheduleTab: View {
             var c = cam
             let v = intervals[cam.serial] ?? -1
             c.snapshotSeconds = v < 0 ? nil : v
+            c.autoPlayback = autoPlayback[cam.serial] ?? true
             return AppModel.cameraDict(c)
         }
         return ["open_start": hhmm(openStart), "open_end": hhmm(openEnd), "cameras": cams]
@@ -401,86 +420,5 @@ private struct ConnectionTab: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-/// Tab Codex (feature 004). Lưu ngay vào UserDefaults của máy này; không có Thread ID mặc định.
-private struct CodexTab: View {
-    @Environment(AppModel.self) private var model
-    @State private var checks: [CodexCheck] = []
-    @State private var testing = false
-    @State private var detected: String?
-
-    var body: some View {
-        @Bindable var model = model
-        Form {
-            Section {
-                Toggle("Bật tích hợp Codex", isOn: $model.codexSettings.enabled)
-                Text("Hiện nút \"Phân tích hôm nay\" trên thanh công cụ. Mỗi lần bấm gửi một lời nhắn gồm ngày hôm nay và đường dẫn thư mục dữ liệu vào thread Codex bên dưới. Không gửi ảnh, video hay thông tin đăng nhập; không tự gửi theo lịch.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Codex CLI") {
-                TextField("Đường dẫn", text: $model.codexSettings.executablePath,
-                          prompt: Text(detected ?? "Không tự tìm thấy"))
-                    .textFieldStyle(.roundedBorder)
-                HStack {
-                    Text(model.codexSettings.executablePath.isEmpty
-                         ? (detected.map { "Tự tìm thấy: \($0)" } ?? "Không tìm thấy Codex CLI ở các vị trí cài phổ biến.")
-                         : "Đang dùng đường dẫn tự đặt. Xoá trống để tự tìm.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(2).truncationMode(.middle)
-                    Spacer()
-                    Button("Chọn…") { chooseExecutable() }
-                }
-            }
-            Section("Thread") {
-                TextField("Codex Thread ID", text: $model.codexSettings.threadID,
-                          prompt: Text("UUID hoặc tên thread"))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.body.monospaced())
-                Text("Mở thread trong Codex rồi chép ID (dạng UUID) hoặc tên chính xác của thread. Giá trị chỉ lưu trên máy này.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Kiểm tra") {
-                HStack {
-                    Button(testing ? "Đang kiểm tra…" : "Kiểm tra kết nối") {
-                        Task {
-                            testing = true
-                            let s = model.codexSettings, svc = model.codexService
-                            checks = await Task.detached { await svc.testConnection(s) }.value
-                            testing = false
-                        }
-                    }
-                    .disabled(testing)
-                    if testing { ProgressView().controlSize(.small) }
-                    Spacer()
-                    Text("Chỉ kiểm tra, không gửi tin nào vào Codex.").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(checks) { c in
-                    LabeledContent {
-                        Text(c.detail).foregroundStyle(c.ok ? Color.secondary : Color.red)
-                            .lineLimit(3).truncationMode(.middle)
-                    } label: {
-                        Label(c.title, systemImage: c.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(c.ok ? .green : .red)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .task {
-            let svc = model.codexService
-            detected = await Task.detached { svc.detectExecutable() }.value
-        }
-    }
-
-    private func chooseExecutable() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.treatsFilePackagesAsDirectories = true
-        panel.message = "Chọn file thực thi codex"
-        if panel.runModal() == .OK, let url = panel.url { model.codexSettings.executablePath = url.path }
     }
 }

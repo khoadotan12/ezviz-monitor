@@ -1,7 +1,13 @@
-"""Manual SD export worker. Progress on stdout, shutdown/EOF on stdin, no monitor lock."""
+"""SD export: the manual worker (progress on stdout, shutdown/EOF on stdin, no monitor lock) and the
+building blocks reused in-process by the monitor's automatic half-hour downloads (005).
+
+At most MAX_STREAMS relay streams are open at once across every process, manual and automatic,
+through lock files in the state directory.
+"""
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import math
 import os
@@ -48,6 +54,8 @@ class StreamBusy(PlaybackError):
 
 class MissingVideo(PlaybackError):
     def __init__(self, missing, reason):
+        self.intervals = list(missing)
+        self.reason = reason
         self.ranges = [f"{a:%H:%M:%S}–{b:%H:%M:%S}" for a, b in missing]
         super().__init__(f"Đã thử lại {RETRIES} lần. Bỏ qua {', '.join(self.ranges)}. {reason}")
 
@@ -166,11 +174,43 @@ def save_tags(blocks, fp, seconds, progress=None, spans=None, minimum=None):
     return got
 
 
+class GlobalSlots:
+    """Cross-process cap on open relay streams: one flock'd lock file per slot.
+
+    The kernel drops a lock when its process dies, so a killed worker never leaks a slot.
+    """
+
+    def __init__(self, count=MAX_STREAMS, folder=None):
+        self.count = count
+        self.folder = Path(folder) if folder else state_dir() / "playback-slots"
+
+    @contextmanager
+    def hold(self, stop):
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        while True:
+            for i in range(self.count):
+                fd = os.open(self.folder / f"slot-{i}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    os.close(fd)
+                    continue
+                try:
+                    yield i
+                finally:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                    os.close(fd)
+                return
+            if stop.wait(0.25):
+                raise InterruptedError
+
+
 class PlaybackSession:
     """One camera per export. Only the handshake is serialized, never the FLV body."""
 
-    def __init__(self, client, limit=MAX_STREAMS):
+    def __init__(self, client, limit=MAX_STREAMS, slots=None):
         self.client = client
+        self.slots = slots or GlobalSlots()
         self.limit = limit
         self.active = 0
         self.speed = 4
@@ -216,6 +256,9 @@ class PlaybackSession:
                         self.check()
                         self.capacity.wait(0.25)
                     self.check()
+                # Shared with the other process (manual worker or monitor). Released with the stream.
+                stack.enter_context(self.slots.hold(self.stop))
+                self.check()
                 url = self.url(cam, start, end)
                 self.check()
                 try:
@@ -433,12 +476,19 @@ def subtract(intervals, begin, finish):
 
 
 def saved_parts(dest, start, end):
+    """Verified MP4s already covering part of [start, end): partial files and whole exports with
+    other boundaries (for example a manual 08:01:30–08:06:30 export inside an automatic window)."""
     prefix = dest.stem.rsplit("_", 1)[0] + "_"
-    for path in dest.parent.glob("*_partial.mp4"):
-        if not path.name.startswith(prefix) or path.is_symlink() or not path.is_file():
+    for path in sorted(dest.parent.glob(prefix + "*.mp4")):
+        if path == dest or path.is_symlink() or not path.is_file():
             continue
+        stem = path.name[len(prefix):-len(".mp4")]
+        if stem.endswith("_partial"):
+            stem = stem[:-len("_partial")]
+        elif not stem.replace("-", "").isdigit():
+            continue  # samples and unknown names never count as coverage
         try:
-            stamps = path.name[len(prefix):-len("_partial.mp4")].split("-")
+            stamps = stem.split("-")
             a, b = (datetime.combine(start.date(), datetime.strptime(t, "%H%M%S").time(), ZONE)
                     for t in stamps)
             if a < b and a < end and b > start:
@@ -495,7 +545,13 @@ def remove_stale_work(folder, now=None):
             shutil.rmtree(work, ignore_errors=True)
 
 
-def run_segments(session, cam, parts, folder, min_free):
+def run_segments(session, cam, parts, folder, min_free, notify=None, outcomes=None):
+    """Download `parts` with bounded workers. Returns the missing ranges as text.
+
+    `notify(phase, message, progress)` defaults to stdout JSON (manual worker only). `outcomes`, if
+    given, receives one dict per part: start, end, ok, new (a file was written), missing intervals.
+    """
+    notify = notify or emit
     weights = [(b - a).total_seconds() for a, b in parts]
     total = sum(weights)
     completed = [0.0] * len(parts)
@@ -521,15 +577,21 @@ def run_segments(session, cam, parts, folder, min_free):
             label = f"{cam.name} · {a:%H:%M:%S}–{b:%H:%M:%S}"
             if phase == "running" and action == "Đang tải" and session.active:
                 label = cam.name
-            emit(phase, f"{action} · {label} · {status}", sum(completed) / total)
+            notify(phase, f"{action} · {label} · {status}", sum(completed) / total)
+
+    wrote = set()
 
     def work(i):
         session.check()
         a, b = parts[i]
         dest = folder / f"{cam.name}_{a:%Y%m%d_%H%M%S}-{b:%H%M%S}.mp4"
         report(i, "Kiểm tra", 0)
-        return record(session, cam, a, b, dest,
-                      lambda action, f, phase="running": report(i, action, f, phase), min_free)
+
+        def segment_report(action, f, phase="running"):
+            if phase == "partial":
+                wrote.add(i)
+            report(i, action, f, phase)
+        return record(session, cam, a, b, dest, segment_report, min_free)
 
     pending = {}
     next_index = 0
@@ -550,14 +612,36 @@ def run_segments(session, cam, parts, folder, min_free):
                     except PlaybackError as exc:
                         failures.extend(exc.ranges if isinstance(exc, MissingVideo)
                                         else [f"{a:%H:%M:%S}–{b:%H:%M:%S}"])
+                        if outcomes is not None:
+                            outcomes.append(dict(start=a, end=b, ok=False, new=i in wrote, reason=str(exc),
+                                                 missing=exc.intervals if isinstance(exc, MissingVideo)
+                                                 else [(a, b)]))
                         report(i, str(exc), 1, "gap")
                     else:
+                        if outcomes is not None:
+                            outcomes.append(dict(start=a, end=b, ok=True, missing=[], reason="",
+                                                 new=i in wrote or action.startswith("Đã lưu")))
                         report(i, f"{action} ({duration:.1f}s)", 1, "segment")
         finally:
             session.abort()
             for future in pending:
                 future.cancel()
     return sorted(failures)
+
+
+def run_window(session, cam, start, end, folder, min_free, notify):
+    """Download one automatic window in-process (005). Never prints: `notify` gets the progress.
+
+    Returns per-segment outcomes (see run_segments). Raises InterruptedError when the session stops.
+    """
+    if not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")):
+        raise PlaybackError("Cần cài ffmpeg và ffprobe trên Mac (brew install ffmpeg).")
+    parts = list(windows(start, end))
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    remove_stale_work(folder)
+    outcomes = []
+    run_segments(session, cam, parts, folder, min_free, notify=notify, outcomes=outcomes)
+    return sorted(outcomes, key=lambda o: o["start"])
 
 
 def watch_parent():

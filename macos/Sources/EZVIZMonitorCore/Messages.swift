@@ -7,6 +7,7 @@ public enum BackendMessage: Equatable, Sendable {
     case playback(PlaybackProgress)
     case activity(ActivityEntry)
     case result(id: String, ok: Bool, error: String?, image: String?)
+    case playbackSaved(camera: String, date: String)
     case fatal(code: String, message: String)
     case stopped
     case unknown(String)
@@ -14,6 +15,7 @@ public enum BackendMessage: Equatable, Sendable {
     private struct Envelope: Decodable { let type: String }
     private struct Hello: Decodable { let version: String; let pid: Int }
     private struct Fatal: Decodable { let code: String; let message: String }
+    private struct Saved: Decodable { let camera: String; let date: String }
     private struct ResultData: Decodable { let image: String? }
     private struct Result: Decodable { let id: String; let ok: Bool; let error: String?; let data: ResultData? }
 
@@ -38,6 +40,9 @@ public enum BackendMessage: Equatable, Sendable {
             return .fatal(code: f.code, message: f.message)
         case "stopped":
             return .stopped
+        case "playback_saved":
+            let s = try d.decode(Saved.self, from: line)
+            return .playbackSaved(camera: s.camera, date: s.date)
         default:
             return .unknown(type)
         }

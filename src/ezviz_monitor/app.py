@@ -15,9 +15,12 @@ from ezviz_monitor.config import Config, Secrets, load_config, load_secrets, sta
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError
 from ezviz_monitor.monitor.alarms import AlarmService
+from ezviz_monitor.monitor.auto_playback import TICK_SECONDS as AUTO_PLAYBACK_TICK_SECONDS
+from ezviz_monitor.monitor.auto_playback import AutoPlayback, SdRunner
 from ezviz_monitor.monitor.clips import ClipRecorder, ClipService
 from ezviz_monitor.monitor.daily import DailyJob
 from ezviz_monitor.monitor.health import HealthService
+from ezviz_monitor.monitor.media_retention import cleanup_media
 from ezviz_monitor.monitor.modes import Modes
 from ezviz_monitor.monitor.retention import cleanup
 from ezviz_monitor.monitor.scheduler import Scheduler
@@ -39,6 +42,7 @@ IMAGE_RETRY_SECONDS = 600
 CLEANUP_SECONDS = 24 * 3600
 DAILY_JOB_SECONDS = 60
 DISK_CHECK_SECONDS = 600
+MEDIA_CLEANUP_SECONDS = 3600
 
 
 @dataclass
@@ -59,6 +63,13 @@ class App:
     snapshots: SnapshotService
     clips: ClipService
     daily: DailyJob
+    auto_playback: AutoPlayback
+
+    def media_cleanup(self) -> None:
+        """Giữ ảnh và video thẻ nhớ 72 giờ; bỏ qua thư mục đang có lượt tải (005 §4)."""
+        busy = self.auto_playback.busy_folders()
+        cleanup_media(self.config.data_dir, self.clock.now(), self.config.media_retention_hours,
+                      busy=lambda folder: folder in busy)
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -70,6 +81,8 @@ def build_app(
     clock: Clock | None = None,
     http: httpx.Client | None = None,
     mac_runner: Callable[..., object] | None = None,
+    playback_runner: Callable[..., object] | None = None,
+    playback_executor: object | None = None,
 ) -> App:
     clock = clock or SystemClock()
     secrets = load_secrets(project)
@@ -102,8 +115,10 @@ def build_app(
     snapshots = SnapshotService(config, client, state, events, media, modes, clock)
     clips = ClipService(config, events, media, modes, clock, ClipRecorder(client, config))
     daily = DailyJob(config, state, events, modes, clock, dispatcher, clips)
+    auto = AutoPlayback(config, state, clock, dispatcher, playback_runner or SdRunner(client, config.disk.min_free_gb),
+                        executor=playback_executor)
     return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
-               scheduler, snapshots, clips, daily)
+               scheduler, snapshots, clips, daily, auto)
 
 
 class SilentNotifier:
@@ -155,3 +170,10 @@ def register_jobs(app: App) -> None:
     app.daily.recover()
     s.add_job("daily_job", DAILY_JOB_SECONDS, app.daily.tick, run_immediately=False)
     s.on_wake(app.alarms.catchup)
+    # Video thẻ nhớ theo khung 30 phút (005): khung dở của lần trước được tải tiếp; thức dậy thì thử lại ngay.
+    app.auto_playback.start()
+    s.add_job("auto_playback", AUTO_PLAYBACK_TICK_SECONDS, app.auto_playback.tick)
+    s.on_wake(app.auto_playback.on_wake)
+    # Ảnh và video giữ 72 giờ: lúc bắt đầu, mỗi giờ và khi thức dậy.
+    s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.media_cleanup)
+    s.on_wake(app.media_cleanup)

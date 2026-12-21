@@ -16,6 +16,8 @@ from dotenv import dotenv_values
 from ezviz_monitor.logging_setup import register_secret
 
 DEFAULT_API_BASE = "https://open.ezvizlife.com"
+DEFAULT_OPEN_END = "13:30"
+DEFAULT_MEDIA_RETENTION_HOURS = 72
 MIN_SNAPSHOT_SECONDS = 30
 CAMERA_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -106,7 +108,7 @@ def load_secrets(project: Path, require_ezviz: bool = True) -> Secrets:
 @dataclass(frozen=True)
 class Schedule:
     open_start: time = time(6, 0)
-    open_end: time = time(12, 0)
+    open_end: time = time(13, 30)
     daily_job_delay_minutes: int = 15
     alarm_poll_seconds: int = 60
     status_poll_seconds: int = 120
@@ -145,6 +147,13 @@ class Disk:
 
 
 @dataclass(frozen=True)
+class Playback:
+    """Tự tải video thẻ nhớ theo khung 30 phút trong giờ mở cửa (005). Tắt riêng từng camera bằng `auto_playback`."""
+
+    auto: bool = True
+
+
+@dataclass(frozen=True)
 class Notify:
     macos: bool = True
     telegram: bool = True
@@ -159,6 +168,7 @@ class Camera:
     door_description: str = ""
     enabled: bool = True
     snapshot_seconds: int | None = None  # None = theo schedule.*; 0 = tắt chụp định kỳ
+    auto_playback: bool = True  # tự tải video thẻ nhớ; độc lập với chụp ảnh định kỳ
 
     def snapshot_interval(self, schedule: "Schedule") -> int:
         """Chu kỳ chụp định kỳ (giây) của camera này; 0 = tắt."""
@@ -172,13 +182,22 @@ class Config:
     project_dir: Path
     data_dir: Path
     retention_days: int = 30
+    media_retention_hours: int = DEFAULT_MEDIA_RETENTION_HOURS
     schedule: Schedule = field(default_factory=Schedule)
     abnormal: Abnormal = field(default_factory=Abnormal)
     customer: Customer = field(default_factory=Customer)
     clips: Clips = field(default_factory=Clips)
     disk: Disk = field(default_factory=Disk)
     notify: Notify = field(default_factory=Notify)
+    playback: Playback = field(default_factory=Playback)
     cameras: tuple[Camera, ...] = ()
+
+    @property
+    def auto_playback_cameras(self) -> tuple[Camera, ...]:
+        """Camera được tự tải video thẻ nhớ: đang bật, không tắt riêng, và chức năng đang bật."""
+        if not self.playback.auto:
+            return ()
+        return tuple(c for c in self.enabled_cameras if c.auto_playback)
 
     @property
     def enabled_cameras(self) -> tuple[Camera, ...]:
@@ -254,11 +273,13 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         raise ConfigError("data_dir", "thư mục dữ liệu không được chứa .env")
 
     retention = _int(raw, "retention_days", 30, "retention_days", minimum=1)
+    media_hours = _int(raw, "media_retention_hours", DEFAULT_MEDIA_RETENTION_HOURS, "media_retention_hours",
+                       minimum=1, maximum=24 * 365)
 
     s = _section(raw, "schedule")
     schedule = Schedule(
         open_start=_hhmm(s, "open_start", "06:00", "schedule.open_start"),
-        open_end=_hhmm(s, "open_end", "12:00", "schedule.open_end"),
+        open_end=_hhmm(s, "open_end", DEFAULT_OPEN_END, "schedule.open_end"),
         daily_job_delay_minutes=_int(s, "daily_job_delay_minutes", 15, "schedule.daily_job_delay_minutes", 0),
         alarm_poll_seconds=_int(s, "alarm_poll_seconds", 60, "schedule.alarm_poll_seconds", 30),
         status_poll_seconds=_int(s, "status_poll_seconds", 120, "schedule.status_poll_seconds", 60),
@@ -301,6 +322,7 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
 
     n = _section(raw, "notify")
     notify = Notify(macos=_bool(n, "macos", True, "notify.macos"), telegram=_bool(n, "telegram", True, "notify.telegram"))
+    playback = Playback(auto=_bool(_section(raw, "playback"), "auto", True, "playback.auto"))
 
     cams_raw = raw.get("cameras", [])
     if not isinstance(cams_raw, list) or not cams_raw:
@@ -341,6 +363,7 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
                 door_description=desc,
                 enabled=_bool(cam, "enabled", True, f"{p}.enabled"),
                 snapshot_seconds=snap,
+                auto_playback=_bool(cam, "auto_playback", True, f"{p}.auto_playback"),
             )
         )
     enabled = [c for c in cameras if c.enabled]
@@ -356,12 +379,14 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         project_dir=project,
         data_dir=data_dir,
         retention_days=retention,
+        media_retention_hours=media_hours,
         schedule=schedule,
         abnormal=abnormal,
         customer=customer,
         clips=clips,
         disk=disk,
         notify=notify,
+        playback=playback,
         cameras=tuple(cameras),
     )
 

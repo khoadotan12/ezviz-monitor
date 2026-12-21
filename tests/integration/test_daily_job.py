@@ -33,7 +33,9 @@ def test_not_before_open_end_plus_delay(make_app, clock, project: Path, cloud) -
     assert coverages(project) == [] and summaries(cloud) == []
     clock.set("2026-12-15T12:15:00")
     app.daily.tick()
-    assert len(coverages(project)) == 1 and len(summaries(cloud)) == 1
+    # 005 §5: không còn tin tổng kết số người; ngày vẫn được đánh dấu đã xử lý.
+    assert len(coverages(project)) == 1 and summaries(cloud) == []
+    assert app.state.get_day_job("2026-12-15", "C6N")["summary_sent_at"]
 
 
 def test_clips_disabled_falls_back_with_warning(make_app, clock, project: Path, cloud) -> None:
@@ -47,8 +49,7 @@ def test_clips_disabled_falls_back_with_warning(make_app, clock, project: Path, 
     assert cov["clip_fallback_reason"] == "clips_disabled" and cov["person_events_count"] == 1
     job = app.state.get_day_job("2026-12-15", "C6N")
     assert job["clips_status"] == "fallback" and job["fallback_reason"] == "clips_disabled"
-    [summary] = summaries(cloud)
-    assert "⚠️" in summary and "dùng ảnh sự kiện thay thế" in summary
+    assert summaries(cloud) == []
     # Ngày đã xử lý xong: tick sau không làm lại.
     clock.advance(minutes=40)
     app.daily.tick()
@@ -67,8 +68,7 @@ def test_mac_opened_at_14_after_morning_off(make_app, clock, project: Path, clou
     assert cov["scheduled_count"] == 30
     [gap] = [g for g in cov["gaps"] if g["reason"] == "mac_off_no_snapshots"]
     assert gap["from"].startswith("2026-12-15T06:29") and gap["to"].startswith("2026-12-15T12:00")
-    [summary] = summaries(cloud)
-    assert "thiếu ảnh định kỳ 06:29–12:00 (Mac tắt)" in summary
+    assert summaries(cloud) == []
 
 
 def test_camera_offline_gap_not_counted_as_mac_off(make_app, clock, project: Path, cloud) -> None:
@@ -88,7 +88,7 @@ def test_camera_offline_gap_not_counted_as_mac_off(make_app, clock, project: Pat
     app.daily.tick()
     [cov] = coverages(project)
     assert [g["reason"] for g in cov["gaps"]] == ["camera_offline"]
-    assert "Camera từng offline: C6N" in summaries(cloud)[0]
+    assert summaries(cloud) == []
 
 
 def test_rerun_appends_coverage_without_duplicates_or_resend(make_app, clock, project: Path, cloud) -> None:
@@ -103,7 +103,7 @@ def test_rerun_appends_coverage_without_duplicates_or_resend(make_app, clock, pr
     app.daily.tick()
     covs = coverages(project)
     assert len(covs) == 2 and len({c["id"] for c in covs}) == 1
-    assert len(summaries(cloud)) == 1
+    assert summaries(cloud) == []
 
 
 def test_days_before_first_run_and_old_days(make_app, clock, project: Path, cloud) -> None:
@@ -116,7 +116,7 @@ def test_days_before_first_run_and_old_days(make_app, clock, project: Path, clou
         app.daily.tick()
     ids = {c["id"] for c in coverages(project)}
     assert ids == {"coverage-2026-12-14-C6N", "coverage-2026-12-15-C6N"}  # không có ngày 13
-    assert len(summaries(cloud)) == 1  # chỉ tổng kết hôm nay, không gửi dồn ngày cũ
+    assert summaries(cloud) == []  # 005: không gửi tin tổng kết số người
     assert app.state.get_day_job("2026-12-14", "C6N")["summary_sent_at"]
 
 

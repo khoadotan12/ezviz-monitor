@@ -47,6 +47,9 @@ notify_group_seconds = 60
 [clips]
 enabled = false
 
+[playback]
+auto = false  # test 005 bật riêng
+
 [[cameras]]
 name = "C6N"
 serial = "SERIALC6N"
@@ -122,7 +125,7 @@ class FakeCloud:
     # ------------------------------------------------------------ dữ liệu
 
     def add_alarm(
-        self, serial: str, when: datetime | str, alarm_type: int = 10002, name: str = "Motion detection",
+        self, serial: str, when: datetime | str, alarm_type: int = 10010, name: str = "Che ống kính",
         pic: bool = True, encrypted: bool = False, alarm_id: str | None = None,
     ) -> str:
         if isinstance(when, str):
@@ -282,8 +285,11 @@ def make_app(project: Path, clock: FakeClock, cloud: FakeCloud, mac: MacRecorder
 
     apps = []
 
-    def factory(register: bool = True):
-        app = build_app(project, clock=clock, http=httpx.Client(), mac_runner=mac)
+    def factory(register: bool = True, playback_runner=None):
+        from ezviz_monitor.monitor.auto_playback import InlineExecutor
+
+        app = build_app(project, clock=clock, http=httpx.Client(), mac_runner=mac,
+                        playback_runner=playback_runner or _no_video, playback_executor=InlineExecutor())
         if register:
             register_jobs(app)
         apps.append(app)
@@ -292,7 +298,12 @@ def make_app(project: Path, clock: FakeClock, cloud: FakeCloud, mac: MacRecorder
     yield factory
     for app in apps:
         app.daily.stop()
+        app.auto_playback.stop(timeout=1)
         app.state.close()
+
+
+def _no_video(camera, start, end, folder, ctx):  # noqa: ANN001
+    raise AssertionError("test này không được tải video thẻ nhớ")
 
 
 def read_events(project: Path) -> list[dict[str, Any]]:

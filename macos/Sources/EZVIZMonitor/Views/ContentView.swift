@@ -63,20 +63,8 @@ struct MonitorToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            AnalyzeTodayButton()
             StatusPill(status: model.status)
-            if model.status.isActive || model.status == .stopping {
-                Button { Task { await model.restart() } } label: {
-                    Label("Khởi động lại", systemImage: "arrow.clockwise")
-                }
-                .help("Khởi động lại giám sát")
-                .disabled(model.status != .running)
-                Button { Task { await model.stop() } } label: {
-                    Label("Dừng giám sát", systemImage: "stop.fill")
-                }
-                .help("Dừng giám sát")
-                .disabled(model.status == .stopping)
-            } else {
+            if !(model.status.isActive || model.status == .stopping) {
                 Button { Task { await model.start() } } label: {
                     Label("Bắt đầu giám sát", systemImage: "play.fill")
                 }
@@ -84,29 +72,6 @@ struct MonitorToolbar: ToolbarContent {
                 .disabled(model.workspace == nil)
             }
         }
-    }
-}
-
-/// Nút "Phân tích hôm nay" (feature 004): gửi yêu cầu vào thread Codex, dùng được cả khi giám sát đang dừng.
-struct AnalyzeTodayButton: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { Task { await model.analyzeToday() } } label: {
-            HStack(spacing: 6) {
-                if model.codexInFlight {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "sparkles")
-                }
-                Text(model.codexInFlight ? "Đang gửi…" : "Phân tích hôm nay")
-            }
-        }
-        .tint(.purple)
-        .foregroundStyle(.purple)
-        .help("Gửi yêu cầu phân tích dữ liệu hôm nay đến Codex")
-        .disabled(model.codexInFlight || model.workspace == nil)
-        .accessibilityLabel("Phân tích hôm nay")
     }
 }
 
@@ -171,16 +136,6 @@ private struct Banners: View {
                     Button("Mở log") { model.open(model.logDir) }
                 }
             }
-            if let r = model.codexResult {
-                BannerRow(icon: r.status == .queued ? "sparkles" : (r.ok ? "exclamationmark.circle.fill" : "exclamationmark.triangle.fill"),
-                          tint: r.status == .queued ? .purple : (r.ok ? .orange : .red),
-                          text: [r.message, r.detail].compactMap { $0 }.joined(separator: " · ")) {
-                    if !r.ok && r.status == .blocked {
-                        SettingsLink { Text("Mở Settings") }
-                    }
-                    Button("Đóng") { model.codexResult = nil }
-                }
-            }
             if let text = model.banner {
                 BannerRow(icon: "info.circle.fill", tint: .blue, text: text) {
                     Button("Đóng") { model.banner = nil }
@@ -205,7 +160,8 @@ struct BannerRow<Actions: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: icon).foregroundStyle(tint)
-            Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                .help(text)
             Spacer(minLength: 8)
             actions
         }

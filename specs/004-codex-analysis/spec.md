@@ -1,5 +1,7 @@
 # Feature Specification: Phân tích hôm nay bằng Codex
 
+> **Đã gỡ (2026-12-20, feature 005)**: tính năng này không còn trong app. Tài liệu giữ lại để tham khảo.
+
 **Feature Branch**: `feat/004-codex-analysis`
 **Created**: 2026-12-16
 **Status**: Implemented

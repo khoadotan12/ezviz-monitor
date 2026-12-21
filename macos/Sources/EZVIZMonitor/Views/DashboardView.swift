@@ -52,14 +52,7 @@ private struct StatusHeader: View {
             }
             Spacer()
             HStack(spacing: 8) {
-                if model.status.isActive || model.status == .stopping {
-                    Button { Task { await model.stop() } } label: { Label("Dừng", systemImage: "stop.fill") }
-                        .disabled(model.status == .stopping)
-                    Button { Task { await model.restart() } } label: {
-                        Label("Khởi động lại", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(model.status != .running)
-                } else {
+                if !(model.status.isActive || model.status == .stopping) {
                     Button { Task { await model.start() } } label: {
                         Label("Bắt đầu giám sát", systemImage: "play.fill")
                     }
@@ -161,6 +154,9 @@ struct CameraCardView: View {
                 }
             }
             .font(.callout)
+            if let auto = camera.autoPlayback, auto.enabled {
+                AutoPlaybackRow(status: auto, camera: camera.name)
+            }
             if let err = camera.lastError, model.captureNotes[camera.name] == nil {
                 Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                     .lineLimit(3)
@@ -187,18 +183,65 @@ struct CameraCardView: View {
                     if let dir = model.dataDir?.appendingPathComponent("snapshots/\(camera.name)") { model.open(dir) }
                 } label: { Label("Mở thư mục ảnh", systemImage: "folder") }
                 Spacer()
-                Toggle("Theo dõi", isOn: Binding(
-                    get: { camera.enabled },
-                    set: { on in Task { await model.setCameraEnabled(camera.name, on) } }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .help(camera.door ? "Camera cửa phải luôn bật (đếm khách). Đổi camera cửa trong Settings trước." : "Bật/tắt theo dõi camera này")
             }
         }
         .padding(14)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
         .opacity(camera.enabled ? 1 : 0.6)
+    }
+}
+
+/// Tự tải video thẻ nhớ (005): khung đang tải, lượt tới, kết quả gần nhất và khoảng còn thiếu hôm nay.
+struct AutoPlaybackRow: View {
+    @Environment(AppModel.self) private var model
+    let status: AutoPlaybackStatus
+    let camera: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "film.stack").foregroundStyle(.secondary)
+                Text("Video thẻ nhớ").font(.caption.weight(.semibold))
+                Text("\(status.todayDone)/\(status.todayWindows) khung hôm nay")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button {
+                    if let dir = model.dataDir?.appendingPathComponent("playback/\(camera)") { model.open(dir) }
+                } label: { Image(systemName: "folder") }
+                .buttonStyle(.borderless)
+                .help("Mở thư mục video thẻ nhớ của \(camera)")
+            }
+            if let cur = status.current {
+                ProgressView(value: cur.progress) {
+                    Text("Đang tải \(cur.window)").font(.caption)
+                } currentValueLabel: {
+                    Text(cur.message ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .controlSize(.small)
+            } else if let reason = status.waitingReason {
+                Label("Đang chờ: \(reason)", systemImage: "clock.arrow.circlepath")
+                    .font(.caption).foregroundStyle(.orange).lineLimit(2)
+            } else if status.queued > 0 {
+                Text("\(status.queued) khung đang chờ tải").font(.caption).foregroundStyle(.secondary)
+            } else if let next = status.nextRunAt {
+                Text("Lượt tới: \(TimeText.short(TimeText.parse(next)))")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            if let last = status.last {
+                Label(last.summary, systemImage: last.status == "done" ? "checkmark.circle"
+                      : last.status == "partial" ? "exclamationmark.circle" : "xmark.octagon")
+                    .font(.caption)
+                    .foregroundStyle(last.status == "done" ? Color.secondary : last.status == "partial" ? .orange : .red)
+                    .lineLimit(2)
+            }
+            if !status.gapsToday.isEmpty {
+                Text("Còn thiếu hôm nay: \(status.gapsToday.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                    .help("Đã thử lại hết lượt; khoảng này không có video trên thẻ hoặc không đọc được.")
+            }
+        }
+        .padding(8)
+        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

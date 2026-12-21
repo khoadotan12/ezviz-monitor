@@ -41,15 +41,25 @@ def lock_path() -> Path:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    from ezviz_monitor.app import build_app, register_jobs
+    from ezviz_monitor.app import build_app, open_state, register_jobs
+    from ezviz_monitor.migrations import migrate_workspace
     from ezviz_monitor.monitor.daily import write_readme
     from ezviz_monitor.monitor.scheduler import write_heartbeat
+    from ezviz_monitor.notify.dispatcher import purge_legacy_detection
 
     lock = ProcessLock(lock_path())
     lock.acquire()
     try:
         setup_logging(log_dir(), console=args.verbose)
+        state = open_state(SystemClock())
+        try:
+            migrated = migrate_workspace(project_dir(), state, SystemClock())
+        finally:
+            state.close()
+        if migrated:
+            log.info("Cập nhật config.toml cho bản mới: %s", "; ".join(migrated))
         app = build_app(project_dir())
+        purge_legacy_detection(app.state)
         log.info("ezviz-monitor %s khởi động, %d camera", __version__, len(app.config.enabled_cameras))
         # Ghi heartbeat ngay, trước bắt kịp, để `install` biết sớm tiến trình nền có quyền ghi (U3).
         write_heartbeat(app.config.data_dir, app.clock.now())
@@ -67,8 +77,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             log.warning("Bắt kịp lúc khởi động lỗi: %s", exc)
             if isinstance(exc, AuthError):
                 app.scheduler.on_api_error and app.scheduler.on_api_error(exc)
-        app.scheduler.run_forever()
-        app.daily.stop()
+        try:
+            app.scheduler.run_forever()
+        finally:
+            app.daily.stop()
+            app.auto_playback.stop()
         log.info("ezviz-monitor dừng")
         return EXIT_OK
     finally:
@@ -405,8 +418,11 @@ def cmd_test_notify(args: argparse.Namespace) -> int:
 def cmd_validate_data(args: argparse.Namespace) -> int:
     from ezviz_monitor.store.validate import validate
 
+    from datetime import timedelta
+
     config = load_config(project_dir())
-    report = validate(config.data_dir)
+    cutoff = SystemClock().now() - timedelta(hours=config.media_retention_hours)
+    report = validate(config.data_dir, media_cutoff=cutoff)
     for err in report.errors[:200]:
         print(f"✘ {err}")
     if len(report.errors) > 200:
@@ -414,6 +430,7 @@ def cmd_validate_data(args: argparse.Namespace) -> int:
     print(
         f"{'✔ Dữ liệu hợp lệ' if report.ok else '✘ Có ' + str(len(report.errors)) + ' lỗi'}: "
         f"{report.lines} dòng, {report.records} id, {report.files} file ảnh/clip"
+        + (f"; {report.expired} ảnh đã dọn sau {config.media_retention_hours} giờ" if report.expired else "")
     )
     return EXIT_OK if report.ok else EXIT_PROBE
 
@@ -422,19 +439,48 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     from ezviz_monitor.monitor.retention import cleanup
     from ezviz_monitor.store.events_log import EventsLog
 
+    from ezviz_monitor.monitor.media_retention import cleanup_media
+
     config = load_config(project_dir())
     now = SystemClock().now()
+    hours = config.media_retention_hours
     if args.dry_run:
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days,
                          dry_run=True)
+        media = cleanup_media(config.data_dir, now, hours, dry_run=True)
         print(f"(thử) Sẽ bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
+        print(f"(thử) Ảnh và video quá {hours} giờ (trước {media.cutoff:%d/%m %H:%M}): sẽ xoá {len(media.files)} file, "
+              f"{media.bytes / 1024**2:.1f} MB; bỏ qua {len(media.skipped)} file")
+        for path in media.files[:20]:
+            print(f"  - {path.relative_to(config.data_dir)}")
         return EXIT_OK
     if is_locked(lock_path()):
         print("Tiến trình nền đang chạy và tự dọn dữ liệu mỗi ngày. Muốn dọn ngay: chạy stop, cleanup, rồi start.")
         return EXIT_LOCKED
     with ProcessLock(lock_path()):
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days)
+        media = cleanup_media(config.data_dir, now, hours)
     print(f"✔ Đã bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
+    print(f"✔ Ảnh và video quá {hours} giờ: đã xoá {len(media.files)} file")
+    return EXIT_OK
+
+
+def cmd_migrate_config(args: argparse.Namespace) -> int:
+    """Chạy migration 005 ngay (bình thường tự chạy khi bắt đầu giám sát). Chạy lại không đổi gì thêm."""
+    from ezviz_monitor.app import open_state
+    from ezviz_monitor.migrations import MIGRATION_005, migrate_workspace
+
+    clock = SystemClock()
+    state = open_state(clock)
+    try:
+        if state.migration_applied(MIGRATION_005):
+            print("✔ config.toml đã được cập nhật trước đó; không đổi gì (giữ các sửa đổi sau đó của bạn).")
+            return EXIT_OK
+        changes = migrate_workspace(project_dir(), state, clock, dry_run=args.dry_run)
+    finally:
+        state.close()
+    prefix = "(thử) Sẽ đổi" if args.dry_run else "✔ Đã đổi"
+    print(f"{prefix}: {'; '.join(changes)}" if changes else "✔ Không cần đổi gì trong config.toml")
     return EXIT_OK
 
 
@@ -588,6 +634,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("cleanup", help="Dọn dữ liệu quá hạn")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=cmd_cleanup)
+    p = sub.add_parser("migrate-config", help="Cập nhật config.toml cho bản 005 (giờ mở cửa 06–13, H3C 5 phút)")
+    p.add_argument("--dry-run", action="store_true", help="Chỉ in thay đổi, không ghi")
+    p.set_defaults(func=cmd_migrate_config)
     sub.add_parser("validate-data", help="Kiểm tra thư mục dữ liệu").set_defaults(func=cmd_validate_data)
     # Dùng cho app macOS (specs/002-macos-app/contracts/ipc.md).
     sub.add_parser("serve", help="Chạy giám sát cho app macOS (JSON Lines qua stdin/stdout)").set_defaults(

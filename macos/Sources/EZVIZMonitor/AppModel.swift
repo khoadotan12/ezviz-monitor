@@ -37,41 +37,34 @@ final class AppModel {
     /// Kết quả Chụp ngay gần nhất của từng camera, hiện ngay trên thẻ camera.
     var captureNotes: [String: (ok: Bool, text: String)] = [:]
     var workspace: URL?
-    /// Cấu hình Codex (feature 004), lưu trong UserDefaults của máy này.
-    var codexSettings: CodexSettings = CodexSettingsStore().load() {
-        didSet { CodexSettingsStore().save(codexSettings) }
-    }
-    var codexInFlight = false
-    /// Kết quả lần gửi "Phân tích hôm nay" gần nhất, hiện thành banner.
-    var codexResult: CodexSubmission?
+    /// Tăng mỗi khi backend báo có file video thẻ nhớ mới (tự tải), để màn Video thẻ nhớ làm mới danh sách.
+    var playbackSavedTick = 0
+    var lastPlaybackSaved: (camera: String, date: String)?
     var loginItemStatus: SMAppService.Status = SMAppService.mainApp.status
-
-    var startOnLaunch: Bool {
-        didSet { UserDefaults.standard.set(startOnLaunch, forKey: Keys.startOnLaunch) }
-    }
 
     private enum Keys {
         static let workspace = "workspacePath"
-        static let startOnLaunch = "startMonitoringOnLaunch"
     }
 
     private let backend = BackendProcess()
-    private let codexGate = SubmissionGate()
-    let codexService = CodexIntegrationService()
     private var userStopped = false
     private var pending: [String: CheckedContinuation<(Bool, String?), Never>] = [:]
     private var refreshTimer: Timer?
+    /// Đợt mở cửa đã tự bắt đầu giám sát (mỗi đợt chỉ tự bắt đầu một lần).
+    private var autoStartedSession: String?
     static let maxActivity = 2000
 
     init() {
-        startOnLaunch = UserDefaults.standard.bool(forKey: Keys.startOnLaunch)
-        if let path = UserDefaults.standard.string(forKey: Keys.workspace) {
+        if let path = Self.defaults.string(forKey: Keys.workspace) {
             let url = URL(fileURLWithPath: path)
             if Self.isWorkspace(url) { workspace = url }
         }
         backend.onMessage = { [weak self] msg in Task { @MainActor in self?.handle(msg) } }
         backend.onExit = { [weak self] code, tail in Task { @MainActor in self?.backendExited(code, tail) } }
     }
+
+    /// Cài đặt của app. Chế độ smoke test (EZVIZ_SMOKE_DIR) dùng bộ riêng, không đụng cài đặt thật của người dùng.
+    static let defaults: UserDefaults = SmokeHarness.isEnabled ? SmokeHarness.makeDefaults() : .standard
 
     static func isWorkspace(_ url: URL) -> Bool {
         FileManager.default.fileExists(atPath: url.appendingPathComponent("config.toml").path)
@@ -105,7 +98,7 @@ final class AppModel {
             if status.isActive { await stop() }
             await playback.cancel()
             workspace = url
-            UserDefaults.standard.set(url.path, forKey: Keys.workspace)
+            Self.defaults.set(url.path, forKey: Keys.workspace)
             await reloadAll()
         }
     }
@@ -147,6 +140,28 @@ final class AppModel {
         await refreshStatus()
     }
 
+    /// Giờ mở cửa đang cấu hình (Settings nếu đã tải, không thì trạng thái gần nhất).
+    var openingHours: OpeningHours? {
+        let start = settings?.openStart ?? state?.openStart
+        let end = settings?.openEnd ?? state?.openEnd
+        guard let start, let end else { return nil }
+        return OpeningHours(start: start, end: end, timeZone: state?.timezone)
+    }
+
+    /// Trong giờ mở cửa thì tự bắt đầu giám sát: khi mở app, khi tới giờ mở cửa lúc app đang mở,
+    /// và khi Mac thức dậy. Mỗi đợt mở cửa chỉ tự bắt đầu một lần: backend lỗi thì không tự chạy lại liên tục.
+    func autoStartIfNeeded(now: Date = Date()) async {
+        guard !SmokeHarness.isEnabled else { return }
+        let hours = openingHours
+        guard AutoStartPolicy.shouldStart(now: now, hours: hours, isActive: status.isActive || backend.isRunning,
+                                          hasWorkspace: workspace != nil,
+                                          launchAgentRunning: launchAgent?.running == true,
+                                          lastSession: autoStartedSession), let hours else { return }
+        autoStartedSession = hours.sessionKey(now)
+        appendLocal(.info, "lifecycle", "Đang trong giờ mở cửa (\(state?.openStart ?? settings?.openStart ?? "")–\(state?.openEnd ?? settings?.openEnd ?? "")): tự bắt đầu giám sát")
+        await start()
+    }
+
     func restart() async {
         await stop()
         await start()
@@ -176,6 +191,9 @@ final class AppModel {
             status = .error(message)
             appendLocal(.error, "lifecycle", message)
             if code == "locked" { Task { await checkLaunchAgent() } }
+        case let .playbackSaved(camera, date):
+            playbackSavedTick &+= 1
+            lastPlaybackSaved = (camera, date)
         case .stopped, .unknown, .playback:
             break
         }
@@ -201,37 +219,6 @@ final class AppModel {
     }
 
     // MARK: Lệnh
-
-    /// Gửi yêu cầu "Phân tích hôm nay" vào thread Codex. Chỉ chạy khi người dùng bấm nút; không đụng tới backend giám sát.
-    func analyzeToday() async {
-        guard !codexInFlight else { return }
-        guard let dir = dataDir else {
-            codexResult = CodexSubmission(status: .blocked, day: CodexPrompt.displayDate(Date()),
-                                          message: BackendError.noWorkspace.errorDescription ?? "Chưa chọn thư mục dự án", detail: nil)
-            return
-        }
-        let settings = codexSettings
-        let service = codexService
-        codexInFlight = true
-        defer { codexInFlight = false }
-        let requested = Date()
-        let result = await codexGate.run {
-            await Task.detached(priority: .userInitiated) {
-                await service.submit(settings, dataDir: dir, now: requested)
-            }.value
-        }
-        guard let result else { return }
-        codexResult = result
-        let level: ActivityLevel
-        switch result.status {
-        case .queued: level = .info
-        case .queuedResumeFailed: level = .warning
-        case .failed, .blocked: level = .error
-        }
-        var text = "Yêu cầu phân tích ngày \(result.day) (gửi lúc \(TimeText.short(requested))): \(result.message)"
-        if let detail = result.detail, !detail.isEmpty { text += " Chi tiết: \(detail)" }
-        appendLocal(level, "codex", text)
-    }
 
     func captureNow(_ camera: String) async {
         guard backend.isRunning else {
@@ -264,7 +251,10 @@ final class AppModel {
     func startPeriodicRefresh() {
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refreshStatus() }
+            Task { @MainActor in
+                await self?.refreshStatus()
+                await self?.autoStartIfNeeded()
+            }
         }
     }
 
@@ -305,19 +295,12 @@ final class AppModel {
         return result
     }
 
-    func setCameraEnabled(_ name: String, _ enabled: Bool) async {
-        if settings == nil { await loadSettings() }
-        guard var cams = settings?.cameras, let i = cams.firstIndex(where: { $0.name == name }) else { return }
-        cams[i].enabled = enabled
-        let result = await saveSettings(["cameras": cams.map(Self.cameraDict)])
-        if !result.ok { banner = result.error ?? "Không lưu được" }
-    }
-
     static func cameraDict(_ c: SettingsCamera) -> [String: Any] {
         var d: [String: Any] = ["name": c.name, "serial": c.serial, "channel": c.channel, "enabled": c.enabled,
                                 "door": c.door]
         if !c.doorDescription.isEmpty { d["door_description"] = c.doorDescription }
         if let s = c.snapshotSeconds { d["snapshot_seconds"] = s }
+        if let a = c.autoPlayback { d["auto_playback"] = a }
         return d
     }
 

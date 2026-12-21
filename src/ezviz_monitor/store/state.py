@@ -70,6 +70,37 @@ CREATE TABLE IF NOT EXISTS meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     first_run_date TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS migrations (
+    name TEXT PRIMARY KEY,
+    applied_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS playback_job (
+    date TEXT NOT NULL,
+    camera TEXT NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    batch_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    deferrals INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT,
+    segments_total INTEGER NOT NULL DEFAULT 0,
+    segments_ok INTEGER NOT NULL DEFAULT 0,
+    new_files INTEGER NOT NULL DEFAULT 0,
+    missing TEXT NOT NULL DEFAULT '[]',
+    message TEXT,
+    finished_at TEXT,
+    PRIMARY KEY (date, camera, window_start)
+);
+CREATE INDEX IF NOT EXISTS playback_job_status ON playback_job (status, next_attempt_at);
+CREATE TABLE IF NOT EXISTS playback_batch (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL,
+    closed_at TEXT
+);
 """
 
 ADDED_CAMERA_COLUMNS = ("model", "last_capture_at", "last_capture_image", "last_capture_error")
@@ -100,6 +131,18 @@ DAY_JOB_FIELDS = {
     "next_attempt_at",
 }
 
+PLAYBACK_JOB_FIELDS = {
+    "status",
+    "attempts",
+    "deferrals",
+    "next_attempt_at",
+    "segments_total",
+    "segments_ok",
+    "new_files",
+    "missing",
+    "message",
+    "finished_at",
+}
 # seen_alarm.image_status cho sự kiện ngoài giờ không bất thường (FR-039a): không cần ảnh, không thử tải lại.
 NOT_NEEDED = "not_needed"
 
@@ -148,6 +191,14 @@ class StateDB:
         row = self._one("SELECT first_run_date FROM meta WHERE id = 1")
         assert row
         return row["first_run_date"]
+
+    # ------------------------------------------------------------ migrations
+
+    def migration_applied(self, name: str) -> bool:
+        return self._one("SELECT 1 AS x FROM migrations WHERE name = ?", (name,)) is not None
+
+    def mark_migration(self, name: str, applied_at: str) -> None:
+        self._exec("INSERT OR IGNORE INTO migrations (name, applied_at) VALUES (?, ?)", (name, applied_at))
 
     # ------------------------------------------------------------ token
 
@@ -297,3 +348,85 @@ class StateDB:
 
     def day_jobs(self) -> Iterator[dict[str, Any]]:
         yield from self._all("SELECT * FROM day_job ORDER BY date")
+
+    # ------------------------------------------------------------ playback_job (005)
+
+    @staticmethod
+    def _job(row: dict[str, Any]) -> dict[str, Any]:
+        row["missing"] = json.loads(row.get("missing") or "[]")
+        return row
+
+    def playback_add_batch(self, batch_id: str, date: str, kind: str, created_at: str,
+                           jobs: list[tuple[str, str, str]]) -> int:
+        """Tạo một lượt gồm các khung (camera, giờ bắt đầu, giờ kết thúc); khung đã có thì bỏ qua."""
+        added = 0
+        with self._lock:
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                for camera, start, end in jobs:
+                    cur = self.conn.execute(
+                        "INSERT OR IGNORE INTO playback_job (date, camera, window_start, window_end, batch_id) "
+                        "VALUES (?, ?, ?, ?, ?)", (date, camera, start, end, batch_id))
+                    added += cur.rowcount
+                if added:
+                    self.conn.execute(
+                        "INSERT OR IGNORE INTO playback_batch (id, date, kind, created_at) VALUES (?, ?, ?, ?)",
+                        (batch_id, date, kind, created_at))
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+        return added
+
+    def playback_job(self, date: str, camera: str, window_start: str) -> dict[str, Any] | None:
+        row = self._one("SELECT * FROM playback_job WHERE date = ? AND camera = ? AND window_start = ?",
+                        (date, camera, window_start))
+        return self._job(row) if row else None
+
+    def playback_jobs(self, *, date: str | None = None, camera: str | None = None, status: str | None = None,
+                      batch_id: str | None = None, since_date: str | None = None) -> list[dict[str, Any]]:
+        where, params = [], []
+        for column, value in (("date", date), ("camera", camera), ("status", status), ("batch_id", batch_id)):
+            if value is not None:
+                where.append(f"{column} = ?")
+                params.append(value)
+        if since_date is not None:
+            where.append("date >= ?")
+            params.append(since_date)
+        sql = "SELECT * FROM playback_job" + (" WHERE " + " AND ".join(where) if where else "")
+        return [self._job(r) for r in self._all(sql + " ORDER BY date, window_start, camera", tuple(params))]
+
+    def playback_update(self, date: str, camera: str, window_start: str, **fields: Any) -> None:
+        unknown = set(fields) - PLAYBACK_JOB_FIELDS
+        if unknown:
+            raise ValueError(f"cột không có trong playback_job: {unknown}")
+        if "missing" in fields:
+            fields["missing"] = json.dumps(fields["missing"], ensure_ascii=False)
+        cols = ", ".join(f"{k} = ?" for k in fields)
+        self._exec(f"UPDATE playback_job SET {cols} WHERE date = ? AND camera = ? AND window_start = ?",
+                   (*fields.values(), date, camera, window_start))
+
+    def playback_reset_running(self) -> int:
+        """Tiến trình trước dừng giữa chừng: đưa khung đang tải về hàng đợi, tải lại phần còn thiếu."""
+        return self._exec("UPDATE playback_job SET status = 'pending', next_attempt_at = NULL "
+                          "WHERE status = 'running'").rowcount
+
+    def playback_open_batches(self) -> list[dict[str, Any]]:
+        return self._all("SELECT * FROM playback_batch WHERE status = 'open' ORDER BY created_at")
+
+    def playback_close_batch(self, batch_id: str, status: str, closed_at: str) -> bool:
+        """Đóng lượt đúng một lần; trả False nếu lượt đã đóng (không gửi tin trùng)."""
+        cur = self._exec("UPDATE playback_batch SET status = ?, closed_at = ? WHERE id = ? AND status = 'open'",
+                         (status, closed_at, batch_id))
+        return cur.rowcount == 1
+
+    def playback_purge(self, before_date: str) -> None:
+        with self._lock:
+            self.conn.execute("DELETE FROM playback_job WHERE date < ?", (before_date,))
+            self.conn.execute("DELETE FROM playback_batch WHERE date < ? AND status != 'open'", (before_date,))
+
+    def outbox_pending(self) -> list[dict[str, Any]]:
+        rows = self._all("SELECT * FROM outbox WHERE status = 'pending' ORDER BY id")
+        for row in rows:
+            row["payload"] = json.loads(row["payload"])
+        return rows

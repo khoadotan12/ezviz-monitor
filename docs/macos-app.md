@@ -58,12 +58,13 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 
 ## Sử dụng hằng ngày
 
-- **Bắt đầu / Dừng / Khởi động lại giám sát**: nút trên thanh công cụ hoặc ở trang Tổng quan; phím tắt Cmd+Shift+R để bắt đầu, Cmd+. để dừng.
+- **Tự bắt đầu trong giờ mở cửa**: mở app trong giờ mở cửa (mặc định 06:00–13:30) thì giám sát tự chạy. App đang mở từ trước, hoặc Mac thức dậy, khi tới giờ mở cửa cũng tự chạy. Mỗi đợt mở cửa chỉ tự bắt đầu một lần: nếu backend lỗi, app báo lỗi và chờ bạn bấm **Bắt đầu giám sát**, không tự chạy lại liên tục.
+- **Bắt đầu giám sát** bằng tay (ví dụ ngoài giờ): nút trên thanh công cụ hoặc ở trang Tổng quan, phím tắt Cmd+Shift+R. Nút chỉ hiện khi giám sát chưa chạy.
+- Không có nút Dừng hay Khởi động lại: giám sát chỉ dừng khi thoát app. Lưu cài đặt thì app tự khởi động lại backend để áp dụng.
 - **Đóng cửa sổ** chỉ ẩn cửa sổ, giám sát vẫn chạy. Bấm icon trên Dock để mở lại.
 - **Cmd+Q** hoặc Quit trên Dock: app gửi lệnh dừng cho backend, chờ nó thoát (tối đa khoảng 8 giây, quá hạn thì buộc dừng) rồi mới thoát. Không để sót tiến trình Python.
-- Đã bấm Dừng hoặc đã thoát thì giám sát không tự chạy lại. Muốn tự chạy, bật trong Settings (Cmd+,):
-  - **Mở EZVIZ Monitor khi đăng nhập**: thêm app vào Mục đăng nhập của macOS.
-  - **Bắt đầu giám sát khi mở app**.
+- Đã thoát app thì giám sát không tự chạy lại. Muốn app tự mở, bật **Mở EZVIZ Monitor khi đăng nhập** trong Settings (Cmd+,); mở trong giờ mở cửa thì giám sát tự chạy.
+- Thẻ camera không còn công tắc Theo dõi. Bật/tắt camera trong Settings → Camera.
 - Chạy app thứ hai, hoặc chạy `ezviz-monitor run` trong lúc app đang giám sát, đều bị khoá (`run.lock` trong state dir) từ chối.
 
 ### Các màn hình
@@ -83,40 +84,42 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 3. Giữ Mac thức trong lúc tải. Thời gian tải thường gần bằng độ dài video. Mỗi file chứa tối đa 5 phút theo yêu cầu cộng vài giây đệm. Với khoảng dài hơn, app hiển thị dự toán trước khi tải.
 4. Bấm **Xem** để phát file hoặc biểu tượng thư mục để hiện trong Finder. Nếu hủy hoặc gián đoạn, chọn lại cùng khoảng giờ để tải những phần còn thiếu.
 
-Các file MP4 không tiếng ở `data/playback/<camera>/YYYY-MM-DD/` được giữ cho tới khi xóa thủ công. Tên file ghi khoảng giờ yêu cầu. Khi đối chiếu nhiều đoạn, xem đồng hồ trong hình để tránh đếm trùng. Cấu hình cắt clip sự kiện tự động không ảnh hưởng đến chức năng này.
+Các file MP4 không tiếng ở `data/playback/<camera>/YYYY-MM-DD/` được giữ 72 giờ (xem **Giữ ảnh và video 72 giờ**). Tên file ghi khoảng giờ yêu cầu. Khi đối chiếu nhiều đoạn, xem đồng hồ trong hình để tránh đếm trùng. Cấu hình cắt clip sự kiện tự động không ảnh hưởng đến chức năng này.
+
+### Tự tải video thẻ nhớ (005)
+
+Khi đang giám sát (kể cả khi đóng cửa sổ), app tự tải video giờ mở cửa của từng camera bật **Tự tải video thẻ nhớ** (Settings → Lịch chụp; mặc định bật cho C6N và H3C):
+
+- 15 khung 30 phút mỗi camera: 06:00–06:30 … 13:00–13:30. Khung chỉ được tải sau giờ kết thúc 8 giây, nên không bao giờ xin video tương lai; khung cuối tải sau giờ đóng cửa.
+- Mở app, Mac thức dậy hoặc có mạng lại: tải bù các khung đã qua của hôm nay từ 06:00. Ví dụ bật lúc 09:12 thì tải 06:00–09:00, rồi 09:00–09:30 sau 09:30:08.
+- Dùng chung đường tải với màn Video thẻ nhớ: MP4 tốc độ thường, mỗi file 5 phút, tối đa 8 luồng cho cả tải tay lẫn tự tải, thử 4× → 2× → 1×, thử lại phần thiếu tối đa 3 lần rồi ghi khoảng thiếu. Đoạn đã có (kể cả do tải tay) không tải lại.
+- Lỗi tạm thời (camera offline, mạng, camera đang bận, đĩa gần đầy) thì khung chờ 10 phút rồi thử lại, tối đa 6 lần. Thoát app thì huỷ êm, giữ file đã xong và tải tiếp lần sau.
+- Mỗi lượt (tất cả camera xong) gửi **một** thông báo: "Đã tải xong video 08:00–08:30 · C6N 6/6 · H3C 6/6" hoặc "Video 08:00–08:30 còn thiếu · C6N đủ · H3C thiếu 08:15–08:20". Tải bù lúc mở app gộp thành một tin. Chi tiết khoảng thiếu ghi trong **Hoạt động**.
+- Thẻ camera trên Tổng quan hiện khung đang tải và tiến độ, lượt tới, kết quả gần nhất và khoảng còn thiếu hôm nay.
+
+### Giữ ảnh và video 72 giờ
+
+App xoá ảnh trong `data/snapshots/` và video trong `data/playback/` cũ hơn 72 giờ (đổi trong Settings → Chung), tính theo giờ chụp hoặc giờ kết thúc đoạn video. Chạy khi bắt đầu giám sát, mỗi giờ và khi Mac thức dậy. Không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. `events.jsonl` và clip vẫn theo `retention_days` (30 ngày), nên dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`.
 
 ### Ảnh định kỳ
 
-Trong giờ mở cửa (mặc định 06:00–12:00, Asia/Ho_Chi_Minh) app chụp ảnh từng camera theo chu kỳ riêng: mặc định camera cửa 60 giây, camera khác 15 phút, tối thiểu 30 giây. Mỗi ảnh lưu ở `data/snapshots/<camera>/YYYY-MM-DD_HH-MM-SS.jpg` kèm một dòng `type: "scheduled"` trong `events.jsonl`. Ảnh **Chụp ngay** cũng ghi `type: "scheduled"` nhưng `source: "manual"`.
+Trong giờ mở cửa (mặc định 06:00–13:30, Asia/Ho_Chi_Minh) app chụp ảnh từng camera theo chu kỳ riêng: mặc định camera cửa (C6N) 60 giây, H3C 5 phút, tối thiểu 30 giây. **Chụp ngay** thành công dời lượt kế tiếp của đúng camera đó: H3C chụp tay lúc 09:03:20 thì lượt tự động kế tiếp là 09:08:20; chụp lúc 13:28 thì lượt tới là 06:00 sáng hôm sau. Chụp lỗi không đổi lịch. Lịch giữ nguyên qua khởi động lại và khi Mac thức dậy. Mỗi ảnh lưu ở `data/snapshots/<camera>/YYYY-MM-DD_HH-MM-SS.jpg` kèm một dòng `type: "scheduled"` trong `events.jsonl`. Ảnh **Chụp ngay** cũng ghi `type: "scheduled"` nhưng `source: "manual"`.
 
 Camera offline, đĩa còn dưới `min_free_gb`, lỗi tải ảnh: lượt đó bỏ qua và ghi vào Hoạt động. Bị EZVIZ giới hạn lượt gọi: giãn chu kỳ. Mac ngủ dậy: không chụp bù dồn dập, lịch chạy tiếp từ thời điểm thức dậy.
-
-### Phân tích hôm nay (Codex)
-
-Nút **Phân tích hôm nay** (biểu tượng ✨ tím) trên thanh công cụ gửi một lời nhắn tiếng Việt vào một thread Codex có sẵn, nhờ Codex đọc `data/` và lập báo cáo khách của ngày hôm nay (giờ Việt Nam). Kết quả xem trong Codex, app chỉ báo đã gửi được hay chưa. Nút dùng được cả khi giám sát đang dừng và không làm gián đoạn giám sát.
-
-Thiết lập một lần trong **Settings → Codex**:
-
-1. Bật **Bật tích hợp Codex**.
-2. Đường dẫn Codex CLI: để trống để app tự tìm (`/Applications/ChatGPT.app/…/codex`, `/opt/homebrew/bin/codex`, `/usr/local/bin/codex`, `~/.local/bin/codex`, rồi `PATH`), hoặc bấm **Chọn…**.
-3. **Codex Thread ID**: UUID hoặc tên chính xác của thread trong Codex. Chỉ lưu trên máy này (UserDefaults), không nằm trong code hay Git.
-4. Bấm **Kiểm tra kết nối**: kiểm tra CLI có lệnh `codex queue`, đã đăng nhập Codex và thread tồn tại. Bước này không gửi tin nào.
-
-Mỗi lần bấm, app kiểm tra lại các điều trên, thư mục dữ liệu và việc hôm nay đã có ảnh, clip, video hay sự kiện, rồi chạy `codex queue --thread <id> --message <lời nhắn> --resume` (mỗi đối số riêng, không qua shell). Có ba kết quả, đều được ghi vào **Hoạt động** (nhóm Codex):
-
-| Kết quả | Ý nghĩa |
-|---------|---------|
-| Đã gửi yêu cầu phân tích đến Codex. | Lời nhắn đã vào thread; Codex bắt đầu trả lời khi thread chạy. |
-| Đã xếp yêu cầu… nhưng Codex chưa tự chạy tiếp | CLI không resume được thread (vẫn thoát mã 0). Mở Codex và tiếp tục thread đó. |
-| Không thể gửi yêu cầu đến Codex. | Lời nhắn không vào thread; xem chi tiết lỗi đã làm sạch. |
-
-Lời nhắn chỉ có hướng dẫn phân tích, ngày và đường dẫn thư mục dữ liệu: không có appKey, token Telegram hay nội dung `.env`, không đính kèm ảnh hay video. App không bao giờ tự gửi theo lịch.
 
 ## Bảo mật
 
 - appKey/appSecret không bao giờ hiện trong app: Settings chỉ ghi "Đã đặt" và 4 ký tự cuối của appKey.
 - Token bot Telegram nhập trong ô ẩn, gửi cho backend qua stdin (không qua tham số dòng lệnh) và chỉ được ghi vào `.env` (quyền 0600).
 - App không đổi cài đặt mã hoá hay cảnh báo của camera. Camera đang mã hoá chỉ được đánh dấu để bạn tự tắt trong app EZVIZ.
+
+## Smoke test bản đóng gói
+
+```bash
+macos/scripts/smoke_app.sh "build/EZVIZ Monitor.app"
+```
+
+Chạy bản `.app` với workspace, state, log và UserDefaults riêng trong thư mục tạm. App tự chụp ảnh cửa sổ của chính nó, đóng rồi mở lại cửa sổ, dừng giám sát, thoát như Cmd+Q, rồi script kiểm tra không còn tiến trình nào. Kết quả ở `out/report.json` và các file PNG. Không đụng dữ liệu hay cài đặt thật.
 
 ## Gỡ lỗi
 

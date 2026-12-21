@@ -18,7 +18,7 @@ def test_event_after_hours_notified_with_photo(make_app, cloud: FakeCloud, clock
     clock.set("2026-12-15T22:30:01")
     run_for(app, clock, 60)
     alerts = [t for t in mac.titles if t.startswith("🚨")]
-    assert alerts == ["🚨 H3C · Phát hiện chuyển động"]
+    assert alerts == ["🚨 H3C · Che ống kính"]
     assert cloud.telegram_methods().count("sendPhoto") == 1
     record = events(project)[0]
     assert record["abnormal"] is True and record["window"] == "after_hours" and record["source"] == "live"
@@ -33,7 +33,7 @@ def test_burst_first_immediate_rest_grouped(make_app, cloud: FakeCloud, clock, m
         cloud.add_alarm("SERIALH3C", base + timedelta(seconds=5 + 12 * i))
     run_for(app, clock, 60)  # poll đầu tiên sau 60 giây thấy cả 4
     alerts = [t for t in mac.titles if t.startswith("🚨")]
-    assert alerts == ["🚨 H3C · Phát hiện chuyển động"]
+    assert alerts == ["🚨 H3C · Che ống kính"]
     run_for(app, clock, 70)
     alerts = [t for t in mac.titles if t.startswith("🚨")]
     assert len(alerts) == 2 and "thêm 3 sự kiện" in alerts[1]

@@ -18,12 +18,17 @@ class Clock:
         return dt_to_ms(self.now())
 
 
+SHOP_TZ = "Asia/Ho_Chi_Minh"
+
+
 class SystemClock(Clock):
-    def __init__(self) -> None:
-        self.tz = datetime.now().astimezone().tzinfo  # type: ignore[assignment]
+    """Giờ thật, luôn theo giờ Việt Nam (005): lịch chụp, khung tải video và tên file không đổi theo múi giờ của Mac."""
+
+    def __init__(self, tz: str = SHOP_TZ) -> None:
+        self.tz = ZoneInfo(tz)
 
     def now(self) -> datetime:
-        return datetime.now().astimezone()
+        return datetime.now(self.tz)
 
 
 class FakeClock(Clock):

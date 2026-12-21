@@ -37,7 +37,7 @@ def test_no_secret_in_data_logs_or_messages(make_app, cloud: FakeCloud, clock, p
     morning.client.live_address = lambda *a, **k: f"http://127.0.0.1:9/playback.m3u8?token={ACCESS_TOKEN}"
     clock.set("2026-12-16T12:20:00")
     morning.daily.tick()
-    assert any("Tổng kết" in t for t in cloud.telegram_texts())
+    assert morning.state.get_day_job("2026-12-16", "C6N")["summary_sent_at"]
     assert cli.main(["validate-data"]) == 0
     for handler in logging.getLogger().handlers:
         handler.flush()

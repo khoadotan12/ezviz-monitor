@@ -4,10 +4,18 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from ezviz_monitor.playback import ZONE, PlaybackError, address, save_tags, windows
 
 HEADER = bytes.fromhex("464c5601050000000900000000")
 START = datetime(2026, 12, 16, 6, 0, tzinfo=ZONE)
+
+
+@pytest.fixture(autouse=True)
+def _slots_outside_output(tmp_path_factory, monkeypatch):
+    """Stream slot lock files live in the state dir; keep them out of the export folder under test."""
+    monkeypatch.setenv("EZVIZ_MONITOR_STATE_DIR", str(tmp_path_factory.mktemp("state")))
 
 
 def frame(ms, packet=1):

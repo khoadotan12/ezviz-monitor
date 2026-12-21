@@ -89,8 +89,7 @@ def test_forty_detections_make_clips_coverage_and_summary(clip_app, project: Pat
 
     job = app.state.get_day_job("2026-12-15", "C6N")
     assert job["clips_status"] == "done" and job["clips_done"] == 8 and job["summary_sent_at"]
-    [summary] = [t for t in cloud.telegram_texts() if "Tổng kết" in t]
-    assert "40 lượt phát hiện người → 8 clip" in summary
+    assert not [t for t in cloud.telegram_texts() if "Tổng kết" in t]  # 005: không gửi số người
     assert all(c[1] == 2 for c in app.live_calls)  # phát lại thẻ nhớ
 
 
@@ -111,7 +110,7 @@ def test_failed_playback_falls_back_and_is_retried(clip_app, project: Path, clou
     coverage = latest["coverage-2026-12-15-C6N"]
     assert coverage["clip_fallback_reason"] == "playback_unavailable"
     assert {g["reason"] for g in coverage["gaps"]} >= {"playback_unavailable"}
-    assert "dùng ảnh sự kiện thay thế" in [t for t in cloud.telegram_texts() if "Tổng kết" in t][0]
+    assert not [t for t in cloud.telegram_texts() if "Tổng kết" in t]
     job = app.state.get_day_job("2026-12-15", "C6N")
     assert job["clips_status"] == "partial" and job["attempts"] == 1
 
@@ -129,4 +128,4 @@ def test_failed_playback_falls_back_and_is_retried(clip_app, project: Path, clou
     assert latest[clip["id"]]["clip_status"] == "ok"
     assert latest["coverage-2026-12-15-C6N"]["clip_fallback_reason"] is None
     assert latest["coverage-2026-12-15-C6N"]["clips_count"] == 1
-    assert len([t for t in cloud.telegram_texts() if "Tổng kết" in t]) == 1
+    assert not [t for t in cloud.telegram_texts() if "Tổng kết" in t]

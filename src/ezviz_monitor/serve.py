@@ -32,6 +32,8 @@ STATE_EVERY_SECONDS = 5.0
 
 CATEGORIES = (
     ("ezviz_monitor.snapshot", "snapshot"),
+    ("ezviz_monitor.playback", "playback"),
+    ("ezviz_monitor.retention", "storage"),
     ("ezviz_monitor.monitor.health", "camera"),
     ("ezviz_monitor.monitor.alarms", "alarm"),
     ("ezviz_monitor.ezviz", "api"),
@@ -111,13 +113,15 @@ class Server:
         self.stop = threading.Event()
         self.app: Any = None
         self.started_at: datetime | None = None
+        self.app_overrides: dict[str, Any] = {}  # test: thay bộ tải video thẻ nhớ
 
     # ------------------------------------------------------------ lệnh
 
     def state(self) -> dict[str, Any]:
         from ezviz_monitor.status_info import build_state
 
-        return build_state(self.app.config, self.clock, self.app.state, self.app.snapshots, self.started_at)
+        return build_state(self.app.config, self.clock, self.app.state, self.app.snapshots, self.started_at,
+                           playback=self.app.auto_playback)
 
     def send_state(self) -> None:
         try:
@@ -167,12 +171,19 @@ class Server:
         else:
             reply(False, error=f"lệnh không hỗ trợ: {name}")
 
+    def _playback_saved(self, camera: str, day: str) -> None:
+        """Có file video mới: báo app làm mới danh sách Video thẻ nhớ."""
+        self.out.send({"type": "playback_saved", "camera": camera, "date": day})
+
     # ------------------------------------------------------------ vòng đời
 
     def run(self, stdin: IO[str], tick_seconds: float = 1.0, lock_file: Path | None = None) -> int:
-        from ezviz_monitor.app import build_app, register_jobs
+        from ezviz_monitor.app import build_app, open_state, register_jobs
+        from ezviz_monitor.migrations import migrate_workspace
         from ezviz_monitor.monitor.daily import write_readme
         from ezviz_monitor.monitor.scheduler import write_heartbeat
+        from ezviz_monitor.notify.dispatcher import purge_legacy_detection
+        from ezviz_monitor.settings_io import SettingsError
 
         lock_file = lock_file or _lock_path()
         try:
@@ -186,7 +197,16 @@ class Server:
             return EXIT_LOCKED
         try:
             try:
-                self.app = build_app(self.project, clock=self.clock, http=self.http, mac_runner=self.mac_runner)
+                # Workspace cũ: giờ mở cửa 06–13, H3C 5 phút. Chạy một lần, giữ sửa đổi sau đó của người dùng.
+                migration_state = open_state(self.clock)
+                try:
+                    migrated = migrate_workspace(self.project, migration_state, self.clock)
+                except (SettingsError, OSError, ValueError) as exc:
+                    migrated = [f"lỗi: {exc}"]
+                finally:
+                    migration_state.close()
+                self.app = build_app(self.project, clock=self.clock, http=self.http, mac_runner=self.mac_runner,
+                                     **self.app_overrides)
             except ConfigError as exc:
                 self.out.send({"type": "fatal", "code": "config", "message": str(exc)})
                 return EXIT_CONFIG
@@ -195,8 +215,12 @@ class Server:
             self.out.send({"type": "hello", "version": __version__, "pid": os.getpid(),
                            "project": str(self.project)})
             log.info("Bắt đầu giám sát %d camera", len(self.app.config.enabled_cameras))
+            if migrated:
+                log.info("Cập nhật config.toml cho bản mới: %s", "; ".join(migrated))
             write_heartbeat(self.app.config.data_dir, self.clock.now())
             write_readme(self.app.config, self.clock.tz)
+            purge_legacy_detection(self.app.state)
+            self.app.auto_playback.on_saved = self._playback_saved
             register_jobs(self.app)
             self.send_state()
             commands: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -230,6 +254,10 @@ class Server:
                     self.app.daily.stop()  # dừng ffmpeg của job buổi sáng: không để sót tiến trình
                 except Exception:
                     pass
+                try:
+                    self.app.auto_playback.stop()  # huỷ luồng tải video, giữ file đã xong, không gửi tin
+                except Exception:
+                    log.exception("Dừng tải video thẻ nhớ lỗi")
                 try:
                     self.app.state.close()
                 except Exception:

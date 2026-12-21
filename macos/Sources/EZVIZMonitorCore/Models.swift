@@ -15,6 +15,7 @@ public struct MonitorState: Codable, Equatable, Sendable {
     public var dataDir: String
     public var cameras: [CameraState]
     public var monitoringPid: Int?
+    public var mediaRetentionHours: Int?
 
     public var isBusinessHours: Bool { mode == "business_hours" }
 }
@@ -39,12 +40,57 @@ public struct CameraState: Codable, Equatable, Identifiable, Sendable {
     public var lastCaptureImage: String?
     public var nextCaptureAt: String?
     public var lastError: String?
+    public var autoPlayback: AutoPlaybackStatus?
 
     public var id: String { name }
 }
 
 public enum ActivityLevel: String, Codable, CaseIterable, Sendable {
     case info, warning, error
+}
+
+/// Tự tải video thẻ nhớ theo khung 30 phút (005), cho một camera.
+public struct AutoPlaybackStatus: Codable, Equatable, Sendable {
+    public struct Current: Codable, Equatable, Sendable {
+        public var date: String
+        public var window: String
+        public var progress: Double
+        public var message: String?
+        public var startedAt: String?
+    }
+
+    public struct Last: Codable, Equatable, Sendable {
+        public var date: String
+        public var window: String
+        public var status: String
+        public var finishedAt: String?
+        public var segmentsOk: Int?
+        public var segmentsTotal: Int?
+        public var newFiles: Int?
+        public var missing: [String]?
+        public var message: String?
+
+        /// "đủ", "thiếu 08:15–08:20" hoặc "lỗi" cho dòng kết quả gần nhất.
+        public var summary: String {
+            let ok = segmentsOk ?? 0, total = segmentsTotal ?? 0
+            switch status {
+            case "done": return "\(window): đủ \(ok)/\(total) đoạn"
+            case "partial": return "\(window): thiếu \((missing ?? []).joined(separator: ", "))"
+            default: return "\(window): không tải được" + ((message ?? "").isEmpty ? "" : " — \(message!)")
+            }
+        }
+    }
+
+    public var enabled: Bool
+    public var nextRunAt: String?
+    public var current: Current?
+    public var queued: Int
+    public var waitingReason: String?
+    public var todayDone: Int
+    public var todayWindows: Int
+    public var gapsToday: [String]
+    public var last: Last?
+    public var savedAt: String?
 }
 
 public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
@@ -70,6 +116,8 @@ public struct SettingsInfo: Codable, Equatable, Sendable {
     public var dataDir: String
     public var logDir: String
     public var retentionDays: Int
+    public var mediaRetentionHours: Int?
+    public var playbackAuto: Bool?
     public var openStart: String
     public var openEnd: String
     public var defaultSnapshotSeconds: Int
@@ -91,6 +139,7 @@ public struct SettingsCamera: Codable, Equatable, Identifiable, Sendable {
     public var snapshotSeconds: Int?
     public var effectiveSnapshotSeconds: Int?
     public var model: String?
+    public var autoPlayback: Bool?
 
     public var id: String { serial }
 

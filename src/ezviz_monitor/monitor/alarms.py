@@ -11,7 +11,7 @@ from ezviz_monitor.clock import Clock, dmy, dt_to_ms, hm, hms, iso, ms_to_dt, pa
 from ezviz_monitor.config import Camera, Config
 from ezviz_monitor.ezviz.client import Alarm, EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, RateLimitError
-from ezviz_monitor.monitor.modes import AFTER_HOURS, CUSTOMER_COUNT, Modes
+from ezviz_monitor.monitor.modes import AFTER_HOURS, Modes
 from ezviz_monitor.notify.dispatcher import AbnormalGrouper, Dispatcher, Notification
 from ezviz_monitor.store.events_log import EventsLog, build_record
 from ezviz_monitor.store.media import DownloadError, MediaStore
@@ -186,10 +186,16 @@ class AlarmService:
                 raise
             except Exception as exc:  # mất mạng: lượt poll sau thấy checkpoint cũ và bắt kịp lại
                 log.warning("Bắt kịp %s lỗi: %s", camera.name, exc)
-        if records or gaps:
+        # Phát hiện người/chuyển động chỉ được lưu, không báo (005 §5): tin bắt kịp chỉ còn bất thường khác và
+        # khoảng cloud không còn giữ.
+        notable = [r for r in records if r["abnormal"] and not self._detection(r)]
+        if notable or gaps:
             since = min(since_candidates) if since_candidates else now - FIRST_RUN_WINDOW
-            self.dispatcher.send(self._catchup_summary(records, gaps, since, now))
+            self.dispatcher.send(self._catchup_summary(notable, gaps, since, now))
         return records
+
+    def _detection(self, record: dict[str, Any]) -> bool:
+        return self.modes.is_detection(record.get("event_type"), record.get("event_name") or "")
 
     def _catchup_summary(
         self, records: list[dict[str, Any]], gaps: list[tuple[str, datetime, datetime]], since: datetime,
@@ -203,17 +209,11 @@ class AlarmService:
         photos: list[str] = []
         for camera, rows in by_camera.items():
             abnormal = [r for r in rows if r["abnormal"]]
-            people = [r for r in rows if r["window"] == CUSTOMER_COUNT and self.modes.is_person(r["event_type"])]
             if abnormal:
                 times = ", ".join(hm(parse_iso(r["timestamp"])) for r in abnormal[:20])
                 more = "…" if len(abnormal) > 20 else ""
                 lines.append(f"• {camera}: {len(abnormal)} bất thường ngoài giờ ({times}{more})")
                 photos.extend(r["image"] for r in abnormal if r["image_status"] == "ok" and r.get("image"))
-            if people:
-                lines.append(f"• {camera}: {len(people)} lượt có người trong giờ mở cửa (đã lưu để thống kê)")
-            other = len(rows) - len(abnormal) - len(people)
-            if other > 0 and not abnormal and not people:
-                lines.append(f"• {camera}: {other} sự kiện khác (đã lưu)")
         for camera, gap_from, gap_to in gaps:
             lines.append(
                 f"⚠️ {camera}: không lấy lại được sự kiện {hm(gap_from)} {gap_from.strftime('%d/%m')} → "
@@ -237,7 +237,7 @@ class AlarmService:
         for camera in self.active_cameras():
             for record in self.ingest(camera, "live"):
                 records.append(record)
-                if record["abnormal"]:
+                if record["abnormal"] and not self._detection(record):
                     self.grouper.on_abnormal(record, self.abnormal_notification(record))
         return records
 

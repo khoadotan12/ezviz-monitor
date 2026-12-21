@@ -2,6 +2,9 @@
 
 Mỗi camera có chu kỳ riêng (`Camera.snapshot_interval`). Lượt bị lỡ (Mac ngủ, lỗi) không được chụp bù:
 lượt kế tiếp luôn tính từ lúc vừa xét, nên sau khi thức dậy chỉ chụp một ảnh rồi theo chu kỳ.
+
+Chụp thành công (định kỳ hay Chụp ngay) thì lượt định kỳ kế tiếp = giờ chụp thật + chu kỳ của camera đó (005).
+Chụp lỗi không đổi lịch. Sau khi khởi động lại, lịch được dựng lại từ `last_capture_at` trong state DB.
 """
 
 from __future__ import annotations
@@ -52,20 +55,35 @@ class SnapshotService:
     def _in_hours(self, when: datetime) -> bool:
         return self.modes.window_for(when) == CUSTOMER_COUNT
 
+    def _due(self, camera: Camera) -> datetime | None:
+        """Lượt định kỳ kế tiếp đã biết; chưa có (vừa khởi động) thì tính từ lần chụp thành công gần nhất."""
+        if camera.name in self.next_due:
+            return self.next_due[camera.name]
+        last = self.state.get_camera_state(camera.serial).get("last_capture_at")
+        if not last:
+            return None
+        try:
+            return parse_iso(last).astimezone(self.clock.tz) + timedelta(seconds=self.interval(camera))
+        except ValueError:
+            return None
+
+    def _next_opening(self, when: datetime) -> datetime:
+        """Thời điểm sớm nhất từ `when` nằm trong giờ mở cửa."""
+        if self._in_hours(when):
+            return when
+        start, _ = self.modes.open_bounds(when.date(), self.clock.tz)
+        if when < start:
+            return start
+        start, _ = self.modes.open_bounds(when.date() + timedelta(days=1), self.clock.tz)
+        return start
+
     def next_capture_at(self, camera: Camera) -> datetime | None:
         """Lần chụp định kỳ tới của camera (để hiện trên giao diện); None nếu camera không chụp định kỳ."""
         if not camera.enabled or self.interval(camera) <= 0:
             return None
         now = self.clock.now()
-        due = self.next_due.get(camera.name)
-        if due is not None and self._in_hours(due):
-            return max(due, now)
-        if self._in_hours(now):
-            return now
-        start, _ = self.modes.open_bounds(now.date(), self.clock.tz)
-        if now >= start:
-            start, _ = self.modes.open_bounds((now + timedelta(days=1)).date(), self.clock.tz)
-        return start
+        due = self._due(camera)
+        return self._next_opening(max(due, now) if due is not None else now)
 
     def tick(self) -> None:
         """Job của scheduler: chụp các camera đã tới lượt trong giờ mở cửa."""
@@ -73,9 +91,8 @@ class SnapshotService:
         for camera in self.config.enabled_cameras:
             interval = self.interval(camera)
             if interval <= 0 or not self._in_hours(now):
-                self.next_due[camera.name] = None
                 continue
-            due = self.next_due.get(camera.name)
+            due = self._due(camera)
             if due is not None and now < due:
                 continue
             self.next_due[camera.name] = now + timedelta(seconds=interval)
@@ -130,6 +147,8 @@ class SnapshotService:
 
         Lỗi xác thực và giới hạn lượt gọi được ném lại để scheduler giãn chu kỳ (R8 của 001).
         """
+        if not camera.enabled:
+            raise SnapshotError(f"{camera.name} đang tắt giám sát; bật lại trong Settings để chụp")
         st = self.state.get_camera_state(camera.serial)
         if st.get("online") == 0:
             raise self._fail(camera, "camera đang offline, sẽ chụp lại khi camera online")
@@ -170,5 +189,9 @@ class SnapshotService:
         self.events.append(record)
         self.state.update_camera_state(camera.serial, last_capture_at=iso(when), last_capture_image=rel,
                                        last_capture_error=None)
+        # Lượt định kỳ kế tiếp tính từ giờ chụp thật, cả khi Chụp ngay (005 §3).
+        interval = self.interval(camera)
+        if interval > 0:
+            self.next_due[camera.name] = when + timedelta(seconds=interval)
         log.info("%s: đã chụp ảnh %s%s", camera.name, rel, " (chụp ngay)" if source == "manual" else "")
         return record

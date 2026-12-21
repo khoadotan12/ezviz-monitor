@@ -31,8 +31,9 @@ TEMPLATE = """\
   - `abnormal: true` = bất thường ngoài giờ: có người hoặc chuyển động khi cửa hàng đóng cửa, camera mất kết nối, thẻ nhớ lỗi hoặc không có thẻ.
   - `timestamp` có múi giờ; `date` dùng để lọc theo ngày.
 - `snapshots/<camera>/` và `clips/<camera>/`: tên file là giờ chụp hoặc giờ bắt đầu clip.
-
-- `playback/<camera>/YYYY-MM-DD/` chứa MP4 tải thủ công từ thẻ. File đuôi `_partial.mp4` là phần video đã cứu được, tên ghi khoảng giờ ước tính. Không coi khoảng trống giữa các phần là có hình. File đuôi `_sample.mp4` là mẫu ngắn. Tên file có thể lệch vài giây. Dùng đồng hồ trên hình, loại phần trùng. Các file này không có trong events.jsonl hay coverage.
+- `playback/<camera>/YYYY-MM-DD/` chứa MP4 tốc độ thường từ thẻ nhớ, mỗi file tối đa 5 phút, tên ghi giờ bắt đầu–kết thúc. {playback_note}
+- Ảnh trong `snapshots/` và video trong `playback/` chỉ giữ **{media_hours} giờ** gần nhất; `events.jsonl` giữ {retention_days} ngày, nên dòng cũ có thể trỏ tới ảnh đã bị dọn.
+- Trong `playback/`, file đuôi `_partial.mp4` là phần video đã cứu được, tên ghi khoảng giờ ước tính. Không coi khoảng trống giữa các phần là có hình. File đuôi `_sample.mp4` là mẫu ngắn. Tên file có thể lệch vài giây. Dùng đồng hồ trên hình, loại phần trùng. Các file này không có trong events.jsonl hay coverage.
 
 ## Yêu cầu đếm khách
 1. Đếm theo camera **{door_camera}** trong giờ mở cửa của ngày được hỏi. Dùng bản ghi có `window = "customer_count"` và video playback trong cùng khung giờ, kể cả khi không có cảnh báo.
@@ -69,6 +70,13 @@ def render_readme(config: Config, tz: tzinfo | None) -> str:
         door_camera=door.name if door else "(chưa chọn)",
         door_description=(door.door_description if door and door.door_description else "không có mô tả"),
         other_cameras=", ".join(others) if others else "không có",
+        playback_note=(
+            f"App tự tải video giờ mở cửa theo khung 30 phút cho: {', '.join(c.name for c in auto)}; "
+            "file tải tay cũng nằm ở đây." if (auto := config.auto_playback_cameras)
+            else "Chỉ có file tải tay (tự tải đang tắt)."
+        ),
+        media_hours=config.media_retention_hours,
+        retention_days=config.retention_days,
     )
 
 
@@ -321,42 +329,12 @@ class DailyJob:
 
     def _send_summary(self, day: date, camera, job: dict, *, in_progress: bool,  # noqa: ANN001
                       coverage: dict | None = None) -> None:
-        from ezviz_monitor.notify.dispatcher import Notification
+        """Tổng kết buổi sáng cũ có số lượt phát hiện người: không gửi nữa (005 §5).
 
-        day_s = date_str(day)
+        Tin tải video theo từng khung 30 phút thay thế nó; coverage vẫn được ghi vào events.jsonl như cũ.
+        Vẫn đánh dấu đã xử lý để job không thử lại.
+        """
         now = self.clock.now()
-        if day != now.date():
-            # Ngày cũ (Mac tắt nhiều ngày): chỉ ghi dữ liệu, không gửi dồn nhiều tin tổng kết.
-            self.state.upsert_day_job(day_s, camera.name, summary_sent_at=iso(now))
-            return
-        sched = self.config.schedule
-        start, end = self.modes.open_bounds(day, self.clock.tz)
-        latest = self.events.read_latest()
-        persons = len([r for r in latest.values() if r.get("type") == "event" and r.get("camera") == camera.name
-                       and r.get("date") == day_s and r.get("window") == "customer_count"
-                       and self.modes.is_person(int(r.get("event_type") or 0))])
-        title = f"☀️ Tổng kết {sched.open_start:%H:%M}–{sched.open_end:%H:%M} · {day:%d/%m/%Y}"
-        lines = []
-        if in_progress:
-            total, done = int(job.get("clips_total") or 0), int(job.get("clips_done") or 0)
-            lines.append(f"• Camera cửa {camera.name}: {persons} lượt phát hiện người → {done}/{total} clip xong, "
-                         f"còn {total - done} đang xử lý")
-        else:
-            cov = coverage or {}
-            lines.append(f"• Camera cửa {camera.name}: {persons} lượt phát hiện người → {cov.get('clips_count', 0)} clip "
-                         f"({_fmt_duration(cov.get('clips_total_s', 0))})")
-            missing = [g for g in cov.get("gaps", []) if g["reason"] == "mac_off_no_snapshots"]
-            if missing:
-                parts = [f"{parse_iso(g['from']):%H:%M}–{parse_iso(g['to']):%H:%M}" for g in missing[:3]]
-                lines.append(f"• Dữ liệu: thiếu ảnh định kỳ {', '.join(parts)} (Mac tắt)")
-            else:
-                lines.append("• Dữ liệu: đầy đủ")
-            offline_cams = [c.name for c in self.config.enabled_cameras
-                            if self.offline_intervals(latest, c.name, start, end)]
-            lines.append(f"• Camera từng offline: {', '.join(offline_cams) if offline_cams else 'không'}")
-            reason = cov.get("clip_fallback_reason")
-            if reason:
-                lines.append(f"⚠️ {FALLBACK_TEXT.get(reason, reason)}")
-        lines.append("Dữ liệu: data/ — đưa README_for_ChatGPT.md + events.jsonl + clips cho ChatGPT")
-        self.dispatcher.send(Notification(title=title, body="\n".join(lines)))
-        self.state.upsert_day_job(day_s, camera.name, summary_sent_at=iso(now))
+        self.state.upsert_day_job(date_str(day), camera.name, summary_sent_at=iso(now))
+        if not in_progress:
+            log.info("Đã ghi tổng kết ngày %s (coverage) vào events.jsonl; không gửi tin tổng kết", date_str(day))
