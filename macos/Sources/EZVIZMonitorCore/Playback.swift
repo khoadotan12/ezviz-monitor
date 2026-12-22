@@ -71,7 +71,7 @@ public struct PlaybackFile: Identifiable, Sendable {
                 "\(x.prefix(2)):\(x.dropFirst(2).prefix(2)):\(x.suffix(2))"
             }
             let valid = range.count == 2 && range.allSatisfy { $0.count == 6 && $0.allSatisfy(\.isNumber) }
-            let suffix = partial ? " · Một phần" : (sample ? " · Mẫu" : "")
+            let suffix = partial ? L(" · Một phần", " · Partial") : (sample ? L(" · Mẫu", " · Sample") : "")
             let title = valid ? range.map(stamp).joined(separator: " – ") + suffix : name
             return Self(url: url, title: title, bytes: Int64(values.fileSize ?? 0))
         }.sorted { $0.url.lastPathComponent > $1.url.lastPathComponent }

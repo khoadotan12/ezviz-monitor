@@ -34,6 +34,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>vi</string>
+    <key>CFBundleLocalizations</key><array><string>vi</string><string>en</string></array>
     <key>CFBundleExecutable</key><string>EZVIZMonitor</string>
     <key>CFBundleIconFile</key><string>EZVIZ-Monitor</string>
     <key>CFBundleIdentifier</key><string>com.local.ezviz-monitor.app</string>
@@ -49,7 +50,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>NSSupportsAutomaticTermination</key><false/>
     <key>NSSupportsSuddenTermination</key><false/>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>EZVIZ Monitor đọc config.toml/.env và lưu ảnh camera vào thư mục dự án bạn chọn.</string>
+    <string>EZVIZ Monitor đọc config.toml/.env và lưu ảnh camera vào thư mục dự án bạn chọn. (Reads config.toml/.env and saves camera images in the project folder you choose.)</string>
 </dict>
 </plist>
 PLIST

@@ -92,9 +92,10 @@ public struct AutoPlaybackStatus: Codable, Equatable, Sendable {
         public var summary: String {
             let ok = segmentsOk ?? 0, total = segmentsTotal ?? 0
             switch status {
-            case "done": return "\(window): đủ \(ok)/\(total) đoạn"
-            case "partial": return "\(window): thiếu \((missing ?? []).joined(separator: ", "))"
-            default: return "\(window): không tải được" + ((message ?? "").isEmpty ? "" : " — \(message!)")
+            case "done": return L("\(window): đủ \(ok)/\(total) đoạn", "\(window): all \(ok)/\(total) segments")
+            case "partial": return "\(window): " + L("thiếu ", "missing ") + (missing ?? []).joined(separator: ", ")
+            default: return "\(window): " + L("không tải được", "download failed")
+                + ((message ?? "").isEmpty ? "" : " — \(MessageText.show(message!))")
             }
         }
     }

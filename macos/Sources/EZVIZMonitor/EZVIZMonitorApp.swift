@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        // Menu và hộp thoại chuẩn của macOS lấy ngôn ngữ lúc app khởi động. Đặt trong bộ nhớ, không ghi vào cài đặt.
+        UserDefaults.standard.setVolatileDomain(
+            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+                .merging(["AppleLanguages": [AppModel.storedLanguage.rawValue]]) { _, new in new },
+            forName: UserDefaults.argumentDomain)
+        EZVIZMonitorApp.main()
+    }
+}
+
 struct EZVIZMonitorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
@@ -24,10 +35,12 @@ struct EZVIZMonitorApp: App {
 /// Lưu hành động mở cửa sổ để bấm icon Dock mở lại cửa sổ chính đã đóng (FR-103).
 private struct WindowOpener: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Color.clear.onAppear {
             AppDelegate.openMainWindow = { openWindow(id: "main") }
+            AppDelegate.openSettingsWindow = { openSettings() }
         }
     }
 }
@@ -36,6 +49,7 @@ private struct WindowOpener: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     static var openMainWindow: (() -> Void)?
+    static var openSettingsWindow: (() -> Void)?
     private var quitting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {

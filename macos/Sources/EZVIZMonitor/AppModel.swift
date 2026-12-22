@@ -10,11 +10,11 @@ enum MonitorStatus: Equatable {
 
     var title: String {
         switch self {
-        case .stopped: return "Đã dừng"
-        case .starting: return "Đang khởi động"
-        case .running: return "Đang chạy"
-        case .stopping: return "Đang dừng"
-        case .error: return "Lỗi"
+        case .stopped: return L("Đã dừng", "Stopped")
+        case .starting: return L("Đang khởi động", "Starting")
+        case .running: return L("Đang chạy", "Running")
+        case .stopping: return L("Đang dừng", "Stopping")
+        case .error: return L("Lỗi", "Error")
         }
     }
 
@@ -37,13 +37,16 @@ final class AppModel {
     /// Kết quả Chụp ngay gần nhất của từng camera, hiện ngay trên thẻ camera.
     var captureNotes: [String: (ok: Bool, text: String)] = [:]
     var workspace: URL?
+    /// Mục đang mở ở thanh bên.
+    var section: SidebarItem? = .dashboard
     /// Tăng mỗi khi backend báo có file video thẻ nhớ mới (tự tải), để màn Video thẻ nhớ làm mới danh sách.
     var playbackSavedTick = 0
     var lastPlaybackSaved: (camera: String, date: String)?
     var loginItemStatus: SMAppService.Status = SMAppService.mainApp.status
 
-    private enum Keys {
+    private enum Keys: Sendable {
         static let workspace = "workspacePath"
+        static let language = "language"
     }
 
     private let backend = BackendProcess()
@@ -58,6 +61,7 @@ final class AppModel {
     static let maxActivity = 2000
 
     init() {
+        LanguageStore.shared.current = Self.storedLanguage
         if let path = Self.defaults.string(forKey: Keys.workspace) {
             let url = URL(fileURLWithPath: path)
             if Self.isWorkspace(url) { workspace = url }
@@ -67,7 +71,15 @@ final class AppModel {
     }
 
     /// Cài đặt của app. Chế độ smoke test (EZVIZ_SMOKE_DIR) dùng bộ riêng, không đụng cài đặt thật của người dùng.
-    static let defaults: UserDefaults = SmokeHarness.isEnabled ? SmokeHarness.makeDefaults() : .standard
+    nonisolated(unsafe) static let defaults: UserDefaults = SmokeHarness.isEnabled ? SmokeHarness.makeDefaults() : .standard
+
+    nonisolated static var storedLanguage: AppLanguage { AppLanguage(stored: defaults.string(forKey: Keys.language)) }
+
+    /// Đổi ngôn ngữ giao diện: có hiệu lực ngay, không khởi động lại giám sát.
+    func setLanguage(_ language: AppLanguage) {
+        Self.defaults.set(language.rawValue, forKey: Keys.language)
+        LanguageStore.shared.current = language
+    }
 
     static func isWorkspace(_ url: URL) -> Bool {
         FileManager.default.fileExists(atPath: url.appendingPathComponent("config.toml").path)
@@ -87,8 +99,8 @@ final class AppModel {
 
     func chooseWorkspace() {
         let panel = NSOpenPanel()
-        panel.title = "Chọn thư mục dự án EZVIZ Monitor"
-        panel.message = "Chọn thư mục có config.toml và .env (thư mục ezviz-monitor)."
+        panel.title = L("Chọn thư mục dự án EZVIZ Monitor", "Choose the EZVIZ Monitor project folder")
+        panel.message = L("Chọn thư mục có config.toml và .env (thư mục ezviz-monitor).", "Choose the folder that has config.toml and .env (the ezviz-monitor folder).")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false

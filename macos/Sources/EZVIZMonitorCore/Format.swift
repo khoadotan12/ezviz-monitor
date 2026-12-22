@@ -32,6 +32,11 @@ public enum TimeText {
     public static func duration(_ seconds: TimeInterval) -> String {
         let s = max(0, Int(seconds))
         let d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60, sec = s % 60
+        if LanguageStore.shared.current == .en {
+            if d > 0 { return "\(plural(d, "day")) \(h) h" }
+            if h > 0 { return String(format: "%d h %02d min", h, m) }
+            return m > 0 ? "\(m) min \(sec) s" : "\(sec) s"
+        }
         if d > 0 { return "\(d) ngày \(h) giờ" }
         if h > 0 { return String(format: "%d giờ %02d phút", h, m) }
         if m > 0 { return "\(m) phút \(sec) giây" }
@@ -40,10 +45,10 @@ public enum TimeText {
 
     /// Chu kỳ chụp: "60 giây", "15 phút", "Tắt".
     public static func interval(_ seconds: Int) -> String {
-        if seconds <= 0 { return "Tắt" }
-        if seconds % 3600 == 0 { return "\(seconds / 3600) giờ" }
-        if seconds % 60 == 0 && seconds >= 120 { return "\(seconds / 60) phút" }
-        return "\(seconds) giây"
+        if seconds <= 0 { return L("Tắt", "Off") }
+        if seconds % 3600 == 0 { return L("\(seconds / 3600) giờ", plural(seconds / 3600, "hour")) }
+        if seconds % 60 == 0 && seconds >= 120 { return L("\(seconds / 60) phút", "\(seconds / 60) min") }
+        return L("\(seconds) giây", "\(seconds) s")
     }
 
     /// "HH:mm" → phút trong ngày.
@@ -60,6 +65,6 @@ public enum TimeText {
 
 public enum ByteText {
     public static func string(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        bytes.formatted(.byteCount(style: .file).locale(LanguageStore.shared.current.locale))
     }
 }

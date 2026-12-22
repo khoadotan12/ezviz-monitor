@@ -15,40 +15,40 @@ struct ActivityView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Picker("Mức độ", selection: $minLevel) {
-                    Text("Tất cả").tag(ActivityLevel.info)
-                    Text("Cảnh báo trở lên").tag(ActivityLevel.warning)
-                    Text("Chỉ lỗi").tag(ActivityLevel.error)
+                Picker(L("Mức độ", "Level"), selection: $minLevel) {
+                    Text(L("Tất cả", "All")).tag(ActivityLevel.info)
+                    Text(L("Cảnh báo trở lên", "Warnings and errors")).tag(ActivityLevel.warning)
+                    Text(L("Chỉ lỗi", "Errors only")).tag(ActivityLevel.error)
                 }
                 .fixedSize()
-                Picker("Nhóm", selection: $category) {
-                    Text("Tất cả").tag("")
+                Picker(L("Nhóm", "Group"), selection: $category) {
+                    Text(L("Tất cả", "All")).tag("")
                     ForEach(["lifecycle", "camera", "snapshot", "api", "alarm", "notify", "playback", "storage", "system"], id: \.self) {
                         Text(categoryName($0)).tag($0)
                     }
                 }
                 .fixedSize()
                 Spacer()
-                Button("Xoá danh sách") { model.activity.removeAll() }
-                Button { model.open(model.logDir) } label: { Label("Mở thư mục log", systemImage: "folder") }
+                Button(L("Xoá danh sách", "Clear list")) { model.activity.removeAll() }
+                Button { model.open(model.logDir) } label: { Label(L("Mở thư mục log", "Open log folder"), systemImage: "folder") }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             Divider()
             if rows.isEmpty {
-                ContentUnavailableView("Chưa có hoạt động", systemImage: "list.bullet.rectangle",
-                                       description: Text("Hoạt động của phiên giám sát sẽ hiện ở đây."))
+                ContentUnavailableView(L("Chưa có hoạt động", "No activity yet"), systemImage: "list.bullet.rectangle",
+                                       description: Text(L("Hoạt động của phiên giám sát sẽ hiện ở đây.", "Activity of this monitoring session appears here.")))
             } else {
                 Table(rows) {
-                    TableColumn("Giờ") { e in
+                    TableColumn(L("Giờ", "Time")) { e in
                         Text(TimeText.short(TimeText.parse(e.ts))).monospacedDigit()
                     }
                     .width(min: 70, ideal: 90, max: 120)
-                    TableColumn("Mức") { e in LevelLabel(level: e.level) }
+                    TableColumn(L("Mức", "Level")) { e in LevelLabel(level: e.level) }
                         .width(min: 70, ideal: 90, max: 110)
-                    TableColumn("Nhóm") { e in Text(categoryName(e.category)).foregroundStyle(.secondary) }
+                    TableColumn(L("Nhóm", "Group")) { e in Text(categoryName(e.category)).foregroundStyle(.secondary) }
                         .width(min: 70, ideal: 100, max: 130)
-                    TableColumn("Nội dung") { e in Text(e.message).textSelection(.enabled).lineLimit(3) }
+                    TableColumn(L("Nội dung", "Message")) { e in Text(MessageText.show(e.message)).textSelection(.enabled).lineLimit(3) }
                 }
             }
         }
@@ -59,15 +59,15 @@ struct ActivityView: View {
 
 func categoryName(_ c: String) -> String {
     switch c {
-    case "lifecycle": return "Giám sát"
+    case "lifecycle": return L("Giám sát", "Monitoring")
     case "camera": return "Camera"
-    case "snapshot": return "Chụp ảnh"
+    case "snapshot": return L("Chụp ảnh", "Capture")
     case "api": return "API"
-    case "alarm": return "Sự kiện"
-    case "notify": return "Thông báo"
-    case "playback": return "Video thẻ nhớ"
-    case "storage": return "Dọn dữ liệu"
-    default: return "Hệ thống"
+    case "alarm": return L("Sự kiện", "Events")
+    case "notify": return L("Thông báo", "Notifications")
+    case "playback": return L("Video thẻ nhớ", "SD card video")
+    case "storage": return L("Dọn dữ liệu", "Cleanup")
+    default: return L("Hệ thống", "System")
     }
 }
 
@@ -75,9 +75,9 @@ private struct LevelLabel: View {
     let level: ActivityLevel
     var body: some View {
         switch level {
-        case .info: Label("Thông tin", systemImage: "info.circle").foregroundStyle(.secondary)
-        case .warning: Label("Cảnh báo", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-        case .error: Label("Lỗi", systemImage: "xmark.octagon").foregroundStyle(.red)
+        case .info: Label(L("Thông tin", "Info"), systemImage: "info.circle").foregroundStyle(.secondary)
+        case .warning: Label(L("Cảnh báo", "Warning"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        case .error: Label(L("Lỗi", "Error"), systemImage: "xmark.octagon").foregroundStyle(.red)
         }
     }
 }

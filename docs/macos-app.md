@@ -63,6 +63,7 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 - **Đóng cửa sổ** chỉ ẩn cửa sổ, giám sát vẫn chạy. Bấm icon trên Dock để mở lại.
 - **Cmd+Q** hoặc Quit trên Dock: app gửi lệnh dừng cho backend, chờ nó thoát (tối đa khoảng 8 giây, quá hạn thì buộc dừng) rồi mới thoát. Không để sót tiến trình Python.
 - Đã thoát app thì giám sát không tự chạy lại. Muốn app tự mở, bật **Mở EZVIZ Monitor khi đăng nhập** trong Settings (Cmd+,); app mở là giám sát chạy.
+- Đổi ngôn ngữ (Tiếng Việt / English) ở Settings → Chung → **Ngôn ngữ**: có hiệu lực ngay, không khởi động lại giám sát. Thanh menu của macOS đổi theo ở lần mở app sau. Tin Telegram, thông báo macOS, file log và README cho ChatGPT vẫn là tiếng Việt.
 - Thẻ camera không còn công tắc Theo dõi. Bật/tắt camera trong Settings → Camera.
 - Chạy app thứ hai, hoặc chạy `ezviz-monitor run` trong lúc app đang giám sát, đều bị khoá (`run.lock` trong state dir) từ chối.
 
@@ -74,7 +75,7 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 | Thư viện ảnh | Lọc theo ngày, camera, khung giờ; ảnh tải dần khi cuộn; xem ảnh gốc, mở trong Finder |
 | Video thẻ nhớ | Tải video lịch sử theo khoảng giờ, xem các file đã tải và mở thư mục trong Finder |
 | Hoạt động | Kết nối camera, kết quả chụp, lỗi API và thử lại, vòng đời giám sát; lọc theo mức độ và nhóm; Mở thư mục log |
-| Settings | Chung (thư mục dữ liệu, số ngày lưu, khởi động), Lịch chụp (giờ mở cửa, chu kỳ từng camera), Camera, Thông báo (macOS, Telegram), Kết nối (kiểm tra kết nối EZVIZ) |
+| Settings | Chung (ngôn ngữ, thư mục dữ liệu, số ngày lưu, khởi động), Lịch chụp (giờ mở cửa, chu kỳ từng camera), Camera, Thông báo (macOS, Telegram), Kết nối (kiểm tra kết nối EZVIZ) |
 
 ### Video thẻ nhớ
 
@@ -130,4 +131,5 @@ Chạy bản `.app` với workspace, state, log và UserDefaults riêng trong th
 | "Không tìm thấy Python" | Dùng bản app đóng gói bằng `build_app.sh`, hoặc chạy `uv sync` trong thư mục dự án. |
 | Backend dừng bất thường | Xem trang Hoạt động và log ở `~/Library/Logs/ezviz-monitor/` (nút Mở log). |
 | Chụp ngay báo "proxy … chặn máy chủ ảnh EZVIZ" hoặc `CERTIFICATE_VERIFY_FAILED` | Backend dùng proxy trong biến `HTTPS_PROXY` nếu có. App mở từ Finder/Dock không có biến này; nếu mở bằng `open` từ terminal có đặt proxy thì app thừa hưởng nó. Mở lại app từ Dock, hoặc dùng mạng không chặn cổng 8444 của `*.ezvizlife.com`. |
+| Một dòng vẫn là tiếng Việt khi đã chọn English | Câu đó chưa có trong `macos/Sources/EZVIZMonitorCore/MessageCatalog.swift`; thêm một dòng `câu Việt => câu Anh`. |
 | Không thấy app trong Mục đăng nhập | Settings → Chung → bật lại; nếu macOS cần duyệt, bấm Mở Cài đặt. |

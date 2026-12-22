@@ -32,7 +32,7 @@ touch "$WS/data/snapshots/C6N/${TODAY}_06-00-00.jpg" "$WS/data/playback/C6N/$TOD
 
 echo "Thư mục smoke: $ROOT"
 env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy -u ALL_PROXY -u all_proxy \
-  EZVIZ_SMOKE_DIR="$OUT" EZVIZ_SMOKE_WORKSPACE="$WS" EZVIZ_SMOKE_QUIT=1 \
+  EZVIZ_SMOKE_DIR="$OUT" EZVIZ_SMOKE_WORKSPACE="$WS" EZVIZ_SMOKE_QUIT=1 EZVIZ_SMOKE_LANGUAGE="${EZVIZ_SMOKE_LANGUAGE:-vi}" \
   EZVIZ_MONITOR_STATE_DIR="$ROOT/state" EZVIZ_MONITOR_LOG_DIR="$ROOT/logs" \
   "$BIN" >"$ROOT/app.log" 2>&1 &
 PID=$!

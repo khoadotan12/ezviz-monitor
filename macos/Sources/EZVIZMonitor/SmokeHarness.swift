@@ -7,8 +7,8 @@ import Foundation
 /// (không cần quyền ghi màn hình), đóng rồi mở lại cửa sổ, Dừng, Thoát, đo độ trễ main thread và ghi `report.json`.
 @MainActor
 enum SmokeHarness {
-    static let env = ProcessInfo.processInfo.environment
-    static var isEnabled: Bool { env["EZVIZ_SMOKE_DIR"].map { !$0.isEmpty } ?? false }
+    nonisolated static let env = ProcessInfo.processInfo.environment
+    nonisolated static var isEnabled: Bool { env["EZVIZ_SMOKE_DIR"].map { !$0.isEmpty } ?? false }
     static var outDir: URL { URL(fileURLWithPath: env["EZVIZ_SMOKE_DIR"] ?? NSTemporaryDirectory()) }
 
     nonisolated static func makeDefaults() -> UserDefaults {
@@ -17,6 +17,7 @@ enum SmokeHarness {
         d.removePersistentDomain(forName: suite)
         let e = ProcessInfo.processInfo.environment
         if let w = e["EZVIZ_SMOKE_WORKSPACE"] { d.set(w, forKey: "workspacePath") }
+        if let l = e["EZVIZ_SMOKE_LANGUAGE"] { d.set(l, forKey: "language") }
         return d
     }
 
@@ -52,6 +53,7 @@ enum SmokeHarness {
             scrollContent(by: 160)
             try? await Task.sleep(for: .seconds(0.5))
             record("scrolled", model)
+            await englishTour(model)
             await model.stop()
             record("stopped", model)
             write(model)
@@ -61,6 +63,46 @@ enum SmokeHarness {
                 NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
             }
         }
+    }
+
+    /// Đổi sang tiếng Anh khi app đang chạy rồi chụp từng màn hình và từng tab Settings.
+    private static func englishTour(_ model: AppModel) async {
+        let original = LanguageStore.shared.current
+        steps.append(["name": "menu", "titles": NSApp.mainMenu?.items.map(\.title) ?? []])
+        for text in ["C6N: đã chụp ảnh 06-00-00.jpg (chụp ngay)", "Bắt đầu giám sát 2 camera",
+                     "H3C · 08:00–08:30: tạm hoãn tải video (camera đang offline), thử lại sau 10 phút"] {
+            model.appendLocal(.info, "system", text)
+        }
+        model.setLanguage(.en)
+        for section in SidebarItem.allCases {
+            model.section = section
+            try? await Task.sleep(for: .seconds(0.7))
+            record("en-\(section.rawValue)", model)
+        }
+        AppDelegate.openSettingsWindow?()
+        for _ in 0..<40 where model.settings == nil { try? await Task.sleep(for: .seconds(0.25)) }
+        try? await Task.sleep(for: .seconds(1))
+        if let window = NSApp.windows.first(where: { $0.isVisible && $0.toolbar?.items.count ?? 0 >= 5 && $0 !== mainWindow() }),
+           let items = window.toolbar?.items {
+            for (i, item) in items.enumerated() {
+                if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+                try? await Task.sleep(for: .seconds(0.7))
+                capture(window, "en-settings-\(i)")
+            }
+            steps.append(["name": "settings", "tabs": items.map(\.label)])
+            window.close()
+        } else {
+            steps.append(["name": "settings", "windows": NSApp.windows.map { "\($0.title) \($0.toolbar?.items.count ?? -1)" }])
+        }
+        model.section = .dashboard
+        model.setLanguage(original)
+        try? await Task.sleep(for: .seconds(0.5))
+    }
+
+    private static func capture(_ window: NSWindow, _ name: String) {
+        guard let cg = composited(window),
+              let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: outDir.appending(path: "\(name)-screen.png"))
     }
 
     private static func mainWindow() -> NSWindow? {

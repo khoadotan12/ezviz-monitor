@@ -76,6 +76,7 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 | [specs/002-macos-app/](specs/002-macos-app/) | App macOS: spec, plan, giao thức app ↔ backend ([ipc.md](specs/002-macos-app/contracts/ipc.md)), tasks |
 | [003 · Video thẻ nhớ](specs/003-sd-playback/spec.md) | Tải video theo giờ từ thẻ, giao thức và kiểm thử |
 | [specs/004-codex-analysis/](specs/004-codex-analysis/) | Nút Phân tích hôm nay qua Codex (đã gỡ ở 005) |
+| [specs/006-ui-language/](specs/006-ui-language/) | Giao diện tiếng Anh và chọn ngôn ngữ |
 
 ## Rủi ro đã biết
 

@@ -10,7 +10,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 20) {
                 StatusHeader()
                 MetricsGrid()
-                Text("Camera").font(.title3.weight(.semibold))
+                Text(L("Camera", "Cameras")).font(.title3.weight(.semibold))
                 if let cams = model.state?.cameras, !cams.isEmpty {
                     // Mỗi hàng 2 thẻ, cùng mép trên và cùng chiều cao dù nội dung dài ngắn khác nhau.
                     ForEach(Array(stride(from: 0, to: cams.count, by: 2)), id: \.self) { i in
@@ -25,7 +25,7 @@ struct DashboardView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text("Chưa có dữ liệu camera.")
+                    Text(L("Chưa có dữ liệu camera.", "No camera data yet."))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -59,12 +59,12 @@ private struct StatusHeader: View {
     }
 
     private var statusText: String {
-        if model.launchAgent?.running == true { return "Chờ chuyển LaunchAgent cũ sang app" }
-        if model.workspace == nil { return "Chưa chọn thư mục dự án" }
+        if model.launchAgent?.running == true { return L("Chờ chuyển LaunchAgent cũ sang app", "Waiting to switch from the old LaunchAgent") }
+        if model.workspace == nil { return L("Chưa chọn thư mục dự án", "No project folder chosen") }
         switch model.status {
-        case .error: return "Giám sát đang lỗi"
-        case .stopping: return "Đang dừng giám sát…"
-        default: return "Đang bật giám sát…"
+        case .error: return L("Giám sát đang lỗi", "Monitoring has an error")
+        case .stopping: return L("Đang dừng giám sát…", "Stopping monitoring…")
+        default: return L("Đang bật giám sát…", "Starting monitoring…")
         }
     }
 }
@@ -76,14 +76,16 @@ private struct MetricsGrid: View {
         let s = model.state
         let m = s?.media
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
-            Metric(title: "Ảnh hôm nay / tổng", value: m.map { "\($0.snapshotsToday) / \($0.snapshotsTotal)" } ?? "—",
+            Metric(title: L("Ảnh hôm nay / tổng", "Photos today / total"), value: m.map { "\($0.snapshotsToday) / \($0.snapshotsTotal)" } ?? "—",
                    icon: "photo")
-            Metric(title: "Video hôm nay / tổng", value: m.map { "\($0.playbackToday) / \($0.playbackTotal)" } ?? "—",
+            Metric(title: L("Video hôm nay / tổng", "Videos today / total"), value: m.map { "\($0.playbackToday) / \($0.playbackTotal)" } ?? "—",
                    icon: "film")
-            Metric(title: m.map { "Ngày mai xoá (\($0.deleteDay))" } ?? "Ngày mai xoá",
-                   value: m.map { "\($0.snapshotsDeleteTomorrow) ảnh, \($0.playbackDeleteTomorrow) video" } ?? "—",
+            Metric(title: m.map { L("Ngày mai xoá (\($0.deleteDay))", "Deleted tomorrow (\($0.deleteDay))") } ?? L("Ngày mai xoá", "Deleted tomorrow"),
+                   value: m.map { L("\($0.snapshotsDeleteTomorrow) ảnh, \($0.playbackDeleteTomorrow) video",
+                                      plural($0.snapshotsDeleteTomorrow, "photo") + ", "
+                                          + plural($0.playbackDeleteTomorrow, "video")) } ?? "—",
                    icon: "trash")
-            Metric(title: "Dung lượng dữ liệu", value: s.map { ByteText.string($0.storageBytes) } ?? "—",
+            Metric(title: L("Dung lượng dữ liệu", "Data size"), value: s.map { ByteText.string($0.storageBytes) } ?? "—",
                    icon: "internaldrive")
         }
     }
@@ -118,7 +120,7 @@ struct CameraCardView: View {
                     HStack(spacing: 6) {
                         Text(camera.name).font(.headline)
                         if camera.door {
-                            Text("Cửa").font(.caption2.weight(.semibold))
+                            Text(L("Cửa", "Door")).font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(.blue.opacity(0.15), in: Capsule())
                         }
@@ -138,19 +140,19 @@ struct CameraCardView: View {
             }
             .buttonStyle(.plain)
             .disabled(camera.lastCaptureImage == nil)
-            .help("Xem ảnh lớn")
+            .help(L("Xem ảnh lớn", "View larger"))
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
-                    Text("Chụp gần nhất").foregroundStyle(.secondary)
+                    Text(L("Chụp gần nhất", "Last capture")).foregroundStyle(.secondary)
                     Text(TimeText.short(TimeText.parse(camera.lastCaptureAt))).monospacedDigit()
                 }
                 GridRow {
-                    Text("Lần chụp tới").foregroundStyle(.secondary)
+                    Text(L("Lần chụp tới", "Next capture")).foregroundStyle(.secondary)
                     Text(camera.enabled ? TimeText.short(TimeText.parse(camera.nextCaptureAt)) : "—").monospacedDigit()
                 }
                 GridRow {
-                    Text("Chu kỳ").foregroundStyle(.secondary)
-                    Text(TimeText.interval(camera.snapshotSeconds) + (camera.snapshotSeconds > 0 ? " (giờ mở cửa)" : ""))
+                    Text(L("Chu kỳ", "Interval")).foregroundStyle(.secondary)
+                    Text(TimeText.interval(camera.snapshotSeconds) + (camera.snapshotSeconds > 0 ? L(" (giờ mở cửa)", " (opening hours)") : ""))
                 }
             }
             .font(.callout)
@@ -158,11 +160,11 @@ struct CameraCardView: View {
                 AutoPlaybackRow(status: auto, camera: camera.name)
             }
             if let err = camera.lastError, model.captureNotes[camera.name] == nil {
-                Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label(MessageText.show(err), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                     .lineLimit(3)
             }
             if let note = model.captureNotes[camera.name] {
-                Label(note.text, systemImage: note.ok ? "checkmark.circle" : "xmark.octagon")
+                Label(MessageText.show(note.text), systemImage: note.ok ? "checkmark.circle" : "xmark.octagon")
                     .font(.caption)
                     .foregroundStyle(note.ok ? .green : .red)
                     .lineLimit(3)
@@ -176,13 +178,13 @@ struct CameraCardView: View {
                     if model.captureInFlight.contains(camera.name) {
                         ProgressView().controlSize(.small)
                     } else {
-                        Label("Chụp ngay", systemImage: "camera")
+                        Label(L("Chụp ngay", "Capture now"), systemImage: "camera")
                     }
                 }
                 .disabled(model.status != .running || !camera.enabled || model.captureInFlight.contains(camera.name))
                 Button {
                     if let dir = model.dataDir?.appendingPathComponent("snapshots/\(camera.name)") { model.open(dir) }
-                } label: { Label("Mở thư mục ảnh", systemImage: "folder") }
+                } label: { Label(L("Mở thư mục ảnh", "Open photo folder"), systemImage: "folder") }
                 Spacer()
             }
         }
@@ -203,30 +205,31 @@ struct AutoPlaybackRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "film.stack").foregroundStyle(.secondary)
-                Text("Video thẻ nhớ").font(.caption.weight(.semibold))
-                Text("\(status.todayDone)/\(status.todayWindows) khung hôm nay")
+                Text(L("Video thẻ nhớ", "SD card video")).font(.caption.weight(.semibold))
+                Text(L("\(status.todayDone)/\(status.todayWindows) khung hôm nay",
+                       "\(status.todayDone)/\(status.todayWindows) windows today"))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button {
                     if let dir = model.dataDir?.appendingPathComponent("playback/\(camera)") { model.open(dir) }
                 } label: { Image(systemName: "folder") }
                 .buttonStyle(.borderless)
-                .help("Mở thư mục video thẻ nhớ của \(camera)")
+                .help(L("Mở thư mục video thẻ nhớ của \(camera)", "Open the SD card video folder of \(camera)"))
             }
             if let cur = status.current {
                 ProgressView(value: cur.progress) {
-                    Text("Đang tải \(cur.window)").font(.caption)
+                    Text(L("Đang tải \(cur.window)", "Downloading \(cur.window)")).font(.caption)
                 } currentValueLabel: {
-                    Text(cur.message ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(MessageText.show(cur.message ?? "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .controlSize(.small)
             } else if let reason = status.waitingReason {
-                Label("Đang chờ: \(reason)", systemImage: "clock.arrow.circlepath")
+                Label(L("Đang chờ: \(reason)", "Waiting: \(MessageText.show(reason))"), systemImage: "clock.arrow.circlepath")
                     .font(.caption).foregroundStyle(.orange).lineLimit(2)
             } else if status.queued > 0 {
-                Text("\(status.queued) khung đang chờ tải").font(.caption).foregroundStyle(.secondary)
+                Text(L("\(status.queued) khung đang chờ tải", plural(status.queued, "window") + " waiting to download")).font(.caption).foregroundStyle(.secondary)
             } else if let next = status.nextRunAt {
-                Text("Lượt tới: \(TimeText.short(TimeText.parse(next)))")
+                Text(L("Lượt tới: ", "Next: ") + TimeText.short(TimeText.parse(next)))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             if let last = status.last {
@@ -237,9 +240,9 @@ struct AutoPlaybackRow: View {
                     .lineLimit(2)
             }
             if !status.gapsToday.isEmpty {
-                Text("Còn thiếu hôm nay: \(status.gapsToday.joined(separator: ", "))")
+                Text(L("Còn thiếu hôm nay: ", "Still missing today: ") + status.gapsToday.joined(separator: ", "))
                     .font(.caption).foregroundStyle(.orange).lineLimit(2)
-                    .help("Đã thử lại hết lượt; khoảng này không có video trên thẻ hoặc không đọc được.")
+                    .help(L("Đã thử lại hết lượt; khoảng này không có video trên thẻ hoặc không đọc được.", "All retries were used; the card has no video for this range or it cannot be read."))
             }
         }
         .padding(8)
@@ -252,8 +255,8 @@ struct OnlineBadge: View {
     var enabled = true
 
     var body: some View {
-        let (text, color): (String, Color) = !enabled ? ("Đã tắt", .secondary)
-            : online == true ? ("Online", .green) : online == false ? ("Offline", .red) : ("Chưa rõ", .secondary)
+        let (text, color): (String, Color) = !enabled ? (L("Đã tắt", "Off"), .secondary)
+            : online == true ? ("Online", .green) : online == false ? ("Offline", .red) : (L("Chưa rõ", "Unknown"), .secondary)
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(text).font(.caption.weight(.medium))
@@ -275,9 +278,9 @@ struct ImagePreview: View {
             HStack {
                 Text(url.lastPathComponent).font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Button("Mở trong Finder") { model.reveal(url) }
-                Button("Mở bằng Xem trước") { NSWorkspace.shared.open(url) }
-                Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Mở trong Finder", "Show in Finder")) { model.reveal(url) }
+                Button(L("Mở bằng Xem trước", "Open in Preview")) { NSWorkspace.shared.open(url) }
+                Button(L("Đóng", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(12)
         }

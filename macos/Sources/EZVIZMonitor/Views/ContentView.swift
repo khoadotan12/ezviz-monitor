@@ -7,10 +7,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .dashboard: return "Tổng quan"
-        case .gallery: return "Thư viện ảnh"
-        case .playback: return "Video thẻ nhớ"
-        case .activity: return "Hoạt động"
+        case .dashboard: return L("Tổng quan", "Overview")
+        case .gallery: return L("Thư viện ảnh", "Photo library")
+        case .playback: return L("Video thẻ nhớ", "SD card video")
+        case .activity: return L("Hoạt động", "Activity")
         }
     }
     var icon: String {
@@ -25,11 +25,11 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
-    @State private var section: SidebarItem? = .dashboard
 
     var body: some View {
+        @Bindable var model = model
         NavigationSplitView {
-            List(selection: $section) {
+            List(selection: $model.section) {
                 ForEach(SidebarItem.allCases) { s in
                     NavigationLink(value: s) {
                         Label(s.title, systemImage: s.icon)
@@ -45,7 +45,7 @@ struct ContentView: View {
                 if model.workspace == nil {
                     OnboardingView()
                 } else {
-                    switch section ?? .dashboard {
+                    switch model.section ?? .dashboard {
                     case .dashboard: DashboardView()
                     case .gallery: GalleryView()
                     case .playback: PlaybackView(job: model.playback)
@@ -55,7 +55,7 @@ struct ContentView: View {
             }
             // Thanh tiêu đề trong suốt: cắt ở mép trên để nội dung không cuộn chui dưới chữ.
             .clipped()
-            .navigationTitle(section?.title ?? "EZVIZ Monitor")
+            .navigationTitle(model.section?.title ?? "EZVIZ Monitor")
         }
         // Không dùng toolbarBackground(.hidden): trên macOS 27 nó làm NavigationSplitView lặp bố cục, app crash khi mở.
         .background(PlainTitlebar())
@@ -76,14 +76,14 @@ private struct PlainTitlebar: NSViewRepresentable {
     func updateNSView(_ view: Probe, context: Context) {}
 }
 
-/// "Đang mở cửa" hoặc "Ngoài giờ", tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.
+/// L("Đang mở cửa", "Open now") hoặc L("Ngoài giờ", "After hours"), tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.
 struct OpeningBadge: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { ctx in
             if let open = model.openingHours?.contains(ctx.date) ?? model.state?.isBusinessHours {
-                Label(open ? "Đang mở cửa" : "Ngoài giờ", systemImage: open ? "storefront" : "moon.stars")
+                Label(open ? L("Đang mở cửa", "Open now") : L("Ngoài giờ", "After hours"), systemImage: open ? "storefront" : "moon.stars")
                     .foregroundStyle(open ? Color.green : Color.secondary)
             }
         }
@@ -110,8 +110,10 @@ private struct Banners: View {
     @State private var confirmMigrate = false
 
     private func errorText(_ message: String) -> String {
-        guard model.launchAgent?.running != true, let at = model.retryAt else { return message }
-        return "\(message) App tự thử lại lúc \(TimeText.short(at))."
+        let shown = MessageText.show(message)
+        guard model.launchAgent?.running != true, let at = model.retryAt else { return shown }
+        let time = TimeText.short(at)
+        return shown + " " + L("App tự thử lại lúc \(time).", "The app will retry at \(time).")
     }
 
     var body: some View {
@@ -119,27 +121,27 @@ private struct Banners: View {
             if let la = model.launchAgent, la.needsMigration {
                 BannerRow(icon: "arrow.triangle.2.circlepath", tint: .orange,
                           text: la.running
-                              ? "LaunchAgent cũ (com.local.ezviz-monitor) đang chạy giám sát nền và sẽ tự chạy lại. Chuyển sang để app quản lý?"
-                              : "Còn LaunchAgent cũ (com.local.ezviz-monitor) sẽ tự chạy khi đăng nhập. Chuyển sang để app quản lý?") {
-                    Button("Chuyển đổi…") { confirmMigrate = true }
+                              ? L("LaunchAgent cũ (com.local.ezviz-monitor) đang chạy giám sát nền và sẽ tự chạy lại. Chuyển sang để app quản lý?", "The old LaunchAgent (com.local.ezviz-monitor) is monitoring in the background and will restart by itself. Let the app take over?")
+                              : L("Còn LaunchAgent cũ (com.local.ezviz-monitor) sẽ tự chạy khi đăng nhập. Chuyển sang để app quản lý?", "The old LaunchAgent (com.local.ezviz-monitor) still starts at login. Let the app take over?")) {
+                    Button(L("Chuyển đổi…", "Switch…")) { confirmMigrate = true }
                 }
             }
             if case let .error(message) = model.status {
                 BannerRow(icon: "exclamationmark.triangle.fill", tint: .red, text: errorText(message)) {
-                    Button("Mở log") { model.open(model.logDir) }
+                    Button(L("Mở log", "Open log")) { model.open(model.logDir) }
                 }
             }
             if let text = model.banner {
-                BannerRow(icon: "info.circle.fill", tint: .blue, text: text) {
-                    Button("Đóng") { model.banner = nil }
+                BannerRow(icon: "info.circle.fill", tint: .blue, text: MessageText.show(text)) {
+                    Button(L("Đóng", "Close")) { model.banner = nil }
                 }
             }
         }
-        .confirmationDialog("Chuyển từ LaunchAgent cũ sang app?", isPresented: $confirmMigrate) {
-            Button("Chuyển đổi") { Task { await model.migrateLaunchAgent() } }
-            Button("Huỷ", role: .cancel) {}
+        .confirmationDialog(L("Chuyển từ LaunchAgent cũ sang app?", "Switch from the old LaunchAgent to the app?"), isPresented: $confirmMigrate) {
+            Button(L("Chuyển đổi", "Switch")) { Task { await model.migrateLaunchAgent() } }
+            Button(L("Huỷ", "Cancel"), role: .cancel) {}
         } message: {
-            Text("App sẽ dừng LaunchAgent com.local.ezviz-monitor, chuyển file plist vào thư mục sao lưu (không xoá) và gỡ app phụ cũ chỉ dùng để mở thư mục dữ liệu. config.toml, .env và dữ liệu không bị thay đổi. Sau đó app tự giám sát mỗi khi mở.")
+            Text(L("App sẽ dừng LaunchAgent com.local.ezviz-monitor, chuyển file plist vào thư mục sao lưu (không xoá) và gỡ app phụ cũ chỉ dùng để mở thư mục dữ liệu. config.toml, .env và dữ liệu không bị thay đổi. Sau đó app tự giám sát mỗi khi mở.", "The app will stop the LaunchAgent com.local.ezviz-monitor, move its plist to a backup folder (not deleted), and remove the old helper app that only opened the data folder. config.toml, .env and your data are not changed. After that the app monitors whenever it is open."))
         }
     }
 }
@@ -165,17 +167,30 @@ struct BannerRow<Actions: View>: View {
     }
 }
 
+/// Chọn ngôn ngữ giao diện; có hiệu lực ngay. Nhãn viết cả hai thứ tiếng để ai cũng tìm được.
+struct LanguagePicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Picker(L("Ngôn ngữ (Language)", "Language (Ngôn ngữ)"),
+               selection: Binding(get: { LanguageStore.shared.current }, set: { model.setLanguage($0) })) {
+            ForEach(AppLanguage.allCases) { Text($0.name).tag($0) }
+        }
+    }
+}
+
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ContentUnavailableView {
-            Label("Chọn thư mục dự án", systemImage: "folder.badge.gearshape")
+            Label(L("Chọn thư mục dự án", "Choose the project folder"), systemImage: "folder.badge.gearshape")
         } description: {
-            Text("EZVIZ Monitor dùng lại cấu hình có sẵn: chọn thư mục có config.toml và .env (thư mục ezviz-monitor). Chưa có thì chạy lệnh setup theo docs/huong-dan-thiet-lap.md trước.")
+            Text(L("EZVIZ Monitor dùng lại cấu hình có sẵn: chọn thư mục có config.toml và .env (thư mục ezviz-monitor). Chưa có thì chạy lệnh setup theo docs/huong-dan-thiet-lap.md trước.", "EZVIZ Monitor uses your existing configuration: choose the folder that has config.toml and .env (the ezviz-monitor folder). If you have none, run the setup command first, as described in docs/huong-dan-thiet-lap.md."))
         } actions: {
-            Button("Chọn thư mục…") { model.chooseWorkspace() }
+            Button(L("Chọn thư mục…", "Choose folder…")) { model.chooseWorkspace() }
                 .buttonStyle(.borderedProminent)
+            LanguagePicker().fixedSize()
         }
     }
 }

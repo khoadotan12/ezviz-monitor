@@ -35,25 +35,25 @@ struct GalleryView: View {
 
     private var filters: some View {
         HStack(spacing: 14) {
-            DatePicker("Ngày", selection: $day, displayedComponents: .date)
+            DatePicker(L("Ngày", "Date"), selection: $day, displayedComponents: .date)
                 .fixedSize()
             Picker("Camera", selection: $camera) {
-                Text("Tất cả").tag("")
+                Text(L("Tất cả", "All")).tag("")
                 ForEach(cameras, id: \.self) { Text($0).tag($0) }
             }
             .fixedSize()
-            DatePicker("Từ", selection: $fromTime, displayedComponents: .hourAndMinute).fixedSize()
-            DatePicker("đến", selection: $toTime, displayedComponents: .hourAndMinute).fixedSize()
-            Menu("Khung giờ") {
-                Button("Cả ngày") { setRange(0, 24 * 60 - 1) }
+            DatePicker(L("Từ", "From"), selection: $fromTime, displayedComponents: .hourAndMinute).fixedSize()
+            DatePicker(L("đến", "to"), selection: $toTime, displayedComponents: .hourAndMinute).fixedSize()
+            Menu(L("Khung giờ", "Time range")) {
+                Button(L("Cả ngày", "All day")) { setRange(0, 24 * 60 - 1) }
                 if let s = model.state, let a = TimeText.minutes(s.openStart), let b = TimeText.minutes(s.openEnd) {
-                    Button("Giờ mở cửa (\(s.openStart)–\(s.openEnd))") { setRange(a, b) }
+                    Button(L("Giờ mở cửa (\(s.openStart)–\(s.openEnd))", "Opening hours (\(s.openStart)–\(s.openEnd))")) { setRange(a, b) }
                 }
             }
             .fixedSize()
             Spacer()
-            Slider(value: $thumbSize, in: 120...360) { Text("Cỡ") }.frame(width: 120)
-            Text(loading ? "Đang tải…" : "\(items.count) ảnh").foregroundStyle(.secondary).monospacedDigit()
+            Slider(value: $thumbSize, in: 120...360) { Text(L("Cỡ", "Size")) }.frame(width: 120)
+            Text(loading ? L("Đang tải…", "Loading…") : L("\(items.count) ảnh", plural(items.count, "photo"))).foregroundStyle(.secondary).monospacedDigit()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -61,8 +61,8 @@ struct GalleryView: View {
 
     @ViewBuilder private var content: some View {
         if items.isEmpty && !loading {
-            ContentUnavailableView("Không có ảnh", systemImage: "photo.on.rectangle",
-                                   description: Text("Không có ảnh nào khớp ngày, camera và khung giờ đã chọn."))
+            ContentUnavailableView(L("Không có ảnh", "No photos"), systemImage: "photo.on.rectangle",
+                                   description: Text(L("Không có ảnh nào khớp ngày, camera và khung giờ đã chọn.", "No photos match the chosen date, camera and time range.")))
         } else {
             ScrollView {
                 // LazyVGrid chỉ tạo ô (và ảnh thu nhỏ) khi ô sắp hiện ra.
@@ -83,8 +83,8 @@ struct GalleryView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button("Mở trong Finder") { model.reveal(item.url) }
-                            Button("Mở bằng Xem trước") { NSWorkspace.shared.open(item.url) }
+                            Button(L("Mở trong Finder", "Show in Finder")) { model.reveal(item.url) }
+                            Button(L("Mở bằng Xem trước", "Open in Preview")) { NSWorkspace.shared.open(item.url) }
                         }
                     }
                 }

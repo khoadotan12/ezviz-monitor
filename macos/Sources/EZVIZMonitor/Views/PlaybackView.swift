@@ -68,7 +68,7 @@ final class PlaybackModel {
         }
     }
 
-    var missing: String { gaps.joined(separator: "\n") }
+    var missing: String { gaps.map(MessageText.show).joined(separator: "\n") }
 
     func cancel() async {
         guard running else { return }
@@ -108,13 +108,21 @@ struct PlaybackView: View {
 
     /// Thông báo của lượt tải gần nhất; xem ngày/camera khác thì ghi rõ lượt tải đó là của ngày nào.
     private var messageText: String {
-        guard let a = job.active, !isViewingActive else { return job.message }
-        return "\(a.camera) \(Self.displayDay(a.day)) \(a.begin)–\(a.finish): \(job.message)"
+        guard let a = job.active, !isViewingActive else { return MessageText.show(job.message) }
+        return "\(a.camera) \(Self.displayDay(a.day)) \(a.begin)–\(a.finish): \(MessageText.show(job.message))"
     }
+
+    private var viewedDay: String { Self.displayDay(PlaybackRequest.dayString(job.date)) }
 
     private func showActive(_ a: PlaybackRequest) {
         job.camera = a.camera
         if let d = Self.dayFormatter.date(from: a.day) { job.date = d }
+    }
+
+    private static func estimate(_ r: PlaybackRequest) -> String {
+        let time = TimeText.duration(Double(r.seconds)), size = ByteText.string(Int64(r.seconds) * 140_000)
+        return L("\(r.segmentCount) đoạn, tối đa \(r.streamLimit) luồng song song. App thử 4× và tự giảm tốc độ hoặc số luồng nếu cần.\nỞ 1 luồng 1×, thời gian tải khoảng \(time). Lưu lượng dự kiến \(size) tùy cảnh. Giữ Mac thức trong lúc tải.",
+                 "\(plural(r.segmentCount, "segment")), up to \(plural(r.streamLimit, "stream")) at once. The app tries 4× and lowers the speed or the number of streams if needed.\nWith 1 stream at 1× the download takes about \(time). Expected traffic is \(size), depending on the scene. Keep the Mac awake while downloading.")
     }
 
     private static let dayFormatter: DateFormatter = {
@@ -141,32 +149,33 @@ struct PlaybackView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Picker("Camera", selection: $job.camera) {
-                            if !cameras.contains(job.camera) { Text("Chọn camera").tag(job.camera) }
+                            if !cameras.contains(job.camera) { Text(L("Chọn camera", "Choose a camera")).tag(job.camera) }
                             ForEach(cameras, id: \.self) { Text($0).tag($0) }
                         }.frame(maxWidth: 230)
                         Spacer()
-                        DatePicker("Ngày", selection: $job.date, in: ...Date(), displayedComponents: .date)
+                        DatePicker(L("Ngày", "Date"), selection: $job.date, in: ...Date(), displayedComponents: .date)
                             .fixedSize()
-                        Button("Hôm nay") { job.date = Date() }
+                        Button(L("Hôm nay", "Today")) { job.date = Date() }
                     }
                     HStack {
-                        Text("Từ")
-                        ClockPicker(value: $job.from).fixedSize().accessibilityLabel("Từ")
-                        Text("đến")
-                        ClockPicker(value: $job.to).fixedSize().accessibilityLabel("đến")
+                        Text(L("Từ", "From"))
+                        ClockPicker(value: $job.from).fixedSize().accessibilityLabel(L("Từ", "From"))
+                        Text(L("đến", "to"))
+                        ClockPicker(value: $job.to).fixedSize().accessibilityLabel(L("đến", "to"))
                         Spacer()
-                        Text("Giờ Việt Nam").foregroundStyle(.secondary)
+                        Text(L("Giờ Việt Nam", "Vietnam time")).foregroundStyle(.secondary)
                     }
                 }.padding(10)
             }
             .environment(\.timeZone, PlaybackRequest.zone)
-            .environment(\.locale, Locale(identifier: "vi_VN"))
+            .environment(\.locale, LanguageStore.shared.current.locale)
             HStack {
                 if let r = request {
-                    Text("\(TimeText.duration(Double(r.seconds))) · \(r.segmentCount) đoạn · tối đa \(r.streamLimit) luồng")
+                    Text(TimeText.duration(Double(r.seconds)) + L(" · \(r.segmentCount) đoạn · tối đa \(r.streamLimit) luồng",
+                        " · \(plural(r.segmentCount, "segment")) · up to \(plural(r.streamLimit, "stream"))"))
                 } else {
-                    Text(cameras.isEmpty ? "Chưa có camera đang bật." :
-                        "Chọn giờ kết thúc sau giờ bắt đầu và cách hiện tại ít nhất 8 giây.")
+                    Text(cameras.isEmpty ? L("Chưa có camera đang bật.", "No camera is turned on.") :
+                        L("Chọn giờ kết thúc sau giờ bắt đầu và cách hiện tại ít nhất 8 giây.", "Choose an end time after the start time and at least 8 seconds ago."))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -174,30 +183,31 @@ struct PlaybackView: View {
                     guard let r = request else { return }
                     if r.seconds > 300 { confirmation = r } else { download(r) }
                 } label: {
-                    Label(job.failed && !job.running ? "Thử tải lại" : "Tải video thẻ nhớ", systemImage: "arrow.down.circle")
+                    Label(job.failed && !job.running ? L("Thử tải lại", "Try again") : L("Tải video thẻ nhớ", "Download SD card video"), systemImage: "arrow.down.circle")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(request == nil || folder == nil || job.running)
-                .help(job.running ? "Đang có lượt tải khác. Chờ tải xong hoặc hủy để tải khoảng này." : "Tải video từ thẻ nhớ")
+                .help(job.running ? L("Đang có lượt tải khác. Chờ tải xong hoặc hủy để tải khoảng này.", "Another download is running. Wait for it or cancel it to download this range.") : L("Tải video từ thẻ nhớ", "Download video from the SD card"))
             }
             if job.running, let a = job.active {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Label("Đang tải \(a.camera) · \(Self.displayDay(a.day)) · \(a.begin)–\(a.finish)",
+                            Label(L("Đang tải ", "Downloading ") + "\(a.camera) · \(Self.displayDay(a.day)) · \(a.begin)–\(a.finish)",
                                   systemImage: "arrow.down.circle")
                             Spacer()
                             if !isViewingActive {
-                                Button("Xem ngày đang tải") { showActive(a) }.buttonStyle(.link)
+                                Button(L("Xem ngày đang tải", "Go to the day being downloaded")) { showActive(a) }.buttonStyle(.link)
                             }
                         }
                         HStack {
                             ProgressView(value: job.progress)
                             Text(job.progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                            Button("Hủy tải", role: .cancel) { Task { await job.cancel() } }.disabled(job.cancelling)
+                            Button(L("Hủy tải", "Cancel download"), role: .cancel) { Task { await job.cancel() } }.disabled(job.cancelling)
                         }
                         if !isViewingActive {
-                            Text("Bạn đang xem \(job.camera) ngày \(Self.displayDay(PlaybackRequest.dayString(job.date))): chỉ xem được video đã tải. Muốn tải khoảng này, chờ lượt tải trên xong hoặc hủy nó.")
+                            Text(L("Bạn đang xem \(job.camera) ngày \(viewedDay): chỉ xem được video đã tải. Muốn tải khoảng này, chờ lượt tải trên xong hoặc hủy nó.",
+                                   "You are viewing \(job.camera) on \(viewedDay): only downloaded videos can be played. To download this range, wait for the download above or cancel it."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(6)
@@ -208,20 +218,20 @@ struct PlaybackView: View {
                     .textSelection(.enabled).lineLimit(3)
             }
             if !job.missing.isEmpty {
-                DisclosureGroup("Các khoảng bị thiếu") {
+                DisclosureGroup(L("Các khoảng bị thiếu", "Missing ranges")) {
                     ScrollView { Text(job.missing).textSelection(.enabled) }.frame(maxHeight: 80)
                 }
             }
             Divider()
             HStack {
-                Text("Video đã tải (\(files.count))").font(.headline)
+                Text(L("Video đã tải (\(files.count))", "Downloaded videos (\(files.count))")).font(.headline)
                 Spacer()
-                Button { job.refresh += 1 } label: { Image(systemName: "arrow.clockwise") }.help("Làm mới")
-                Button("Mở thư mục") { if let folder { model.open(folder) } }.disabled(folder == nil)
+                Button { job.refresh += 1 } label: { Image(systemName: "arrow.clockwise") }.help(L("Làm mới", "Refresh"))
+                Button(L("Mở thư mục", "Open folder")) { if let folder { model.open(folder) } }.disabled(folder == nil)
             }
             if files.isEmpty {
-                ContentUnavailableView("Chưa có video", systemImage: "film",
-                    description: Text("Chọn ngày và khoảng giờ còn lưu trên thẻ nhớ của camera."))
+                ContentUnavailableView(L("Chưa có video", "No videos yet"), systemImage: "film",
+                    description: Text(L("Chọn ngày và khoảng giờ còn lưu trên thẻ nhớ của camera.", "Choose a day and time range that is still on the camera's SD card.")))
             } else {
                 List(files) { file in
                     HStack(spacing: 12) {
@@ -229,13 +239,13 @@ struct PlaybackView: View {
                         Text(file.title).monospacedDigit()
                         Spacer()
                         Text(ByteText.string(file.bytes)).foregroundStyle(.secondary)
-                        Button("Xem") { NSWorkspace.shared.open(file.url) }
+                        Button(L("Xem", "Play")) { NSWorkspace.shared.open(file.url) }
                         Button { model.reveal(file.url) } label: { Image(systemName: "folder") }
-                            .help("Hiện trong Finder")
+                            .help(L("Hiện trong Finder", "Show in Finder"))
                     }.padding(.vertical, 5).buttonStyle(.borderless)
                 }.listStyle(.inset)
             }
-            Text("App giữ các phần video đọc được và thử lại tối đa 3 lần cho phần thiếu trước khi bỏ qua. Giờ trên tên file có thể lệch vài giây. MP4 không tiếng, phát ở tốc độ bình thường.")
+            Text(L("App giữ các phần video đọc được và thử lại tối đa 3 lần cho phần thiếu trước khi bỏ qua. Giờ trên tên file có thể lệch vài giây. MP4 không tiếng, phát ở tốc độ bình thường.", "The app keeps the video it can read and retries missing parts up to 3 times before skipping them. Times in file names can be off by a few seconds. MP4 files have no sound and play at normal speed."))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -249,12 +259,12 @@ struct PlaybackView: View {
             let result = await Task.detached { PlaybackFile.list(in: folder) }.value
             if !Task.isCancelled { files = result }
         }
-        .alert("Tải nhiều đoạn video?", isPresented: Binding(get: { confirmation != nil },
+        .alert(L("Tải nhiều đoạn video?", "Download several video segments?"), isPresented: Binding(get: { confirmation != nil },
                 set: { if !$0 { confirmation = nil } }), presenting: confirmation) { r in
-            Button("Tải video") { download(r) }
-            Button("Hủy", role: .cancel) {}
+            Button(L("Tải video", "Download")) { download(r) }
+            Button(L("Hủy", "Cancel"), role: .cancel) {}
         } message: { r in
-            Text("\(r.camera) · \(r.day) · \(r.begin)–\(r.finish)\n\(r.segmentCount) đoạn, tối đa \(r.streamLimit) luồng song song. App thử 4× và tự giảm tốc độ hoặc số luồng nếu cần.\nỞ 1 luồng 1×, thời gian tải khoảng \(TimeText.duration(Double(r.seconds))). Lưu lượng dự kiến \(ByteText.string(Int64(r.seconds) * 140_000)) tùy cảnh. Giữ Mac thức trong lúc tải.")
+            Text("\(r.camera) · \(r.day) · \(r.begin)–\(r.finish)\n" + Self.estimate(r))
         }
     }
 }
@@ -277,7 +287,6 @@ private struct ClockPicker: NSViewRepresentable {
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = [.hourMinuteSecond]
         picker.timeZone = PlaybackRequest.zone
-        picker.locale = Locale(identifier: "vi_VN")
         picker.target = context.coordinator
         picker.action = #selector(Coordinator.update(_:))
         return picker
@@ -286,5 +295,6 @@ private struct ClockPicker: NSViewRepresentable {
     func updateNSView(_ picker: NSDatePicker, context: Context) {
         if picker.dateValue != value { picker.dateValue = value }
         picker.isEnabled = enabled
+        picker.locale = LanguageStore.shared.current.locale
     }
 }

@@ -12,21 +12,21 @@ struct SettingsView: View {
                 OnboardingView().frame(width: 560, height: 360)
             } else if let s = model.settings {
                 TabView {
-                    GeneralTab(info: s).tabItem { Label("Chung", systemImage: "gearshape") }
-                    ScheduleTab(info: s).tabItem { Label("Lịch chụp", systemImage: "clock") }
-                    CamerasTab(info: s).tabItem { Label("Camera", systemImage: "video") }
-                    NotificationsTab(info: s).tabItem { Label("Thông báo", systemImage: "bell") }
-                    ConnectionTab(info: s).tabItem { Label("Kết nối", systemImage: "network") }
+                    GeneralTab(info: s).tabItem { Label(L("Chung", "General"), systemImage: "gearshape") }
+                    ScheduleTab(info: s).tabItem { Label(L("Lịch chụp", "Schedule"), systemImage: "clock") }
+                    CamerasTab(info: s).tabItem { Label(L("Camera", "Cameras"), systemImage: "video") }
+                    NotificationsTab(info: s).tabItem { Label(L("Thông báo", "Notifications"), systemImage: "bell") }
+                    ConnectionTab(info: s).tabItem { Label(L("Kết nối", "Connection"), systemImage: "network") }
                 }
                 .frame(width: 640)
                 .id(s.project)
             } else {
                 VStack(spacing: 12) {
                     if let err = model.settingsError {
-                        Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                        Button("Thử lại") { Task { await model.loadSettings() } }
+                        Label(MessageText.show(err), systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        Button(L("Thử lại", "Try again")) { Task { await model.loadSettings() } }
                     } else {
-                        ProgressView("Đang đọc cấu hình…")
+                        ProgressView(L("Đang đọc cấu hình…", "Reading the configuration…"))
                     }
                 }
                 .frame(width: 560, height: 300)
@@ -53,13 +53,14 @@ private struct SaveBar: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            if model.status.isActive { Text("Lưu sẽ khởi động lại giám sát").font(.caption).foregroundStyle(.secondary) }
-            Button(saving ? "Đang lưu…" : "Lưu") {
+            if model.status.isActive { Text(L("Lưu sẽ khởi động lại giám sát", "Saving restarts monitoring")).font(.caption).foregroundStyle(.secondary) }
+            Button(saving ? L("Đang lưu…", "Saving…") : L("Lưu", "Save")) {
                 saving = true
                 Task {
                     let r = await model.saveSettings(changes())
                     saving = false
-                    message = r.ok ? (true, "Đã lưu") : (false, [r.field, r.error].compactMap { $0 }.joined(separator: ": "))
+                    message = r.ok ? (true, L("Đã lưu", "Saved"))
+                        : (false, [r.field, r.error.map(MessageText.show)].compactMap { $0 }.joined(separator: ": "))
                 }
             }
             .keyboardShortcut("s", modifiers: .command)
@@ -78,37 +79,44 @@ private struct GeneralTab: View {
     var body: some View {
         @Bindable var model = model
         Form {
-            Section("Thư mục") {
-                LabeledContent("Thư mục dự án") {
-                    HStack {
-                        Text(info.project).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Button("Đổi…") { model.chooseWorkspace() }
-                    }
-                }
-                LabeledContent("Thư mục dữ liệu") {
-                    HStack {
-                        TextField("data", text: $dataDir).frame(minWidth: 240)
-                        Button("Chọn…") { pickDataDir() }
-                    }
-                }
-                Text("Đường dẫn tương đối tính từ thư mục dự án. Thư mục dữ liệu không được chứa .env. Đổi thư mục không di chuyển dữ liệu cũ.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Stepper("Lưu events.jsonl và clip \(retention) ngày", value: $retention, in: 1...365)
-                Stepper("Mỗi ngày xoá ảnh và video của \(mediaDays) ngày trước", value: $mediaDays, in: 1...365)
-                Text("Ví dụ chọn 4 thì ngày 22/12 app xoá ảnh trong snapshots/ và video trong playback/ của ngày 18/12. Mỗi ngày dọn một lần, các ngày khác giữ nguyên. Không đụng tới file đang tải, file lạ hay thư mục khác.")
+            Section {
+                LanguagePicker()
+                Text(L("Đổi là có hiệu lực ngay. Thanh menu của macOS đổi theo ở lần mở app sau. Tin Telegram, thông báo macOS và file log vẫn là tiếng Việt.",
+                       "Takes effect immediately. The macOS menu bar changes the next time you open the app. Telegram messages, macOS notifications and log files stay in Vietnamese."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Khởi động") {
-                Toggle("Mở EZVIZ Monitor khi đăng nhập", isOn: Binding(
+            Section(L("Thư mục", "Folders")) {
+                LabeledContent(L("Thư mục dự án", "Project folder")) {
+                    HStack {
+                        Text(info.project).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Button(L("Đổi…", "Change…")) { model.chooseWorkspace() }
+                    }
+                }
+                LabeledContent(L("Thư mục dữ liệu", "Data folder")) {
+                    HStack {
+                        TextField("data", text: $dataDir).frame(minWidth: 240)
+                        Button(L("Chọn…", "Choose…")) { pickDataDir() }
+                    }
+                }
+                Text(L("Đường dẫn tương đối tính từ thư mục dự án. Thư mục dữ liệu không được chứa .env. Đổi thư mục không di chuyển dữ liệu cũ.", "Relative paths start at the project folder. The data folder must not contain .env. Changing the folder does not move existing data."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Stepper(L("Lưu events.jsonl và clip \(retention) ngày", "Keep events.jsonl and clips for \(plural(retention, "day"))"), value: $retention, in: 1...365)
+                Stepper(L("Mỗi ngày xoá ảnh và video của \(mediaDays) ngày trước",
+                          "Each day, delete photos and videos from \(plural(mediaDays, "day")) ago"), value: $mediaDays, in: 1...365)
+                Text(L("Ví dụ chọn 4 thì ngày 22/12 app xoá ảnh trong snapshots/ và video trong playback/ của ngày 18/12. Mỗi ngày dọn một lần, các ngày khác giữ nguyên. Không đụng tới file đang tải, file lạ hay thư mục khác.", "For example, with 4 the app deletes the photos in snapshots/ and videos in playback/ of 18/12 on 22/12. It cleans up once a day and keeps all other days. It never touches files being downloaded, unknown files or other folders."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L("Khởi động", "Startup")) {
+                Toggle(L("Mở EZVIZ Monitor khi đăng nhập", "Open EZVIZ Monitor at login"), isOn: Binding(
                     get: { model.loginItemStatus == .enabled || model.loginItemStatus == .requiresApproval },
                     set: { model.setLaunchAtLogin($0) }))
                 if model.loginItemStatus == .requiresApproval {
                     HStack {
-                        Text("macOS cần bạn cho phép trong Cài đặt hệ thống → Mục đăng nhập.").font(.caption)
-                        Button("Mở Cài đặt") { SMAppService.openSystemSettingsLoginItems() }
+                        Text(L("macOS cần bạn cho phép trong Cài đặt hệ thống → Mục đăng nhập.", "macOS needs your permission in System Settings → Login Items.")).font(.caption)
+                        Button(L("Mở Cài đặt", "Open Settings")) { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
-                Text("App mở là tự giám sát, kể cả ngoài giờ mở cửa. Giám sát chỉ dừng khi bạn thoát app; nếu lỗi thì app tự thử lại.")
+                Text(L("App mở là tự giám sát, kể cả ngoài giờ mở cửa. Giám sát chỉ dừng khi bạn thoát app; nếu lỗi thì app tự thử lại.", "The app monitors whenever it is open, also outside opening hours. Monitoring stops only when you quit the app; after an error the app retries by itself."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             SaveBar(changes: {
@@ -152,34 +160,35 @@ private struct ScheduleTab: View {
 
     var body: some View {
         Form {
-            Section("Giờ mở cửa (khung đếm khách)") {
-                DatePicker("Mở cửa", selection: $openStart, displayedComponents: .hourAndMinute)
-                DatePicker("Đóng cửa", selection: $openEnd, displayedComponents: .hourAndMinute)
-                Text("Ảnh định kỳ và video thẻ nhớ chỉ lấy trong khung giờ này (mặc định 06:00–13:30). Ngoài giờ: chỉ lưu sự kiện; thông báo phát hiện người đã tắt.")
+            Section(L("Giờ mở cửa (khung đếm khách)", "Opening hours (customer counting)")) {
+                DatePicker(L("Mở cửa", "Opens"), selection: $openStart, displayedComponents: .hourAndMinute)
+                DatePicker(L("Đóng cửa", "Closes"), selection: $openEnd, displayedComponents: .hourAndMinute)
+                Text(L("Ảnh định kỳ và video thẻ nhớ chỉ lấy trong khung giờ này (mặc định 06:00–13:30). Ngoài giờ: chỉ lưu sự kiện; thông báo phát hiện người đã tắt.", "Scheduled photos and SD card video are collected only in these hours (default 06:00–13:30). After hours only events are saved; person-detected notifications are off."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Chu kỳ chụp ảnh định kỳ") {
+            Section(L("Chu kỳ chụp ảnh định kỳ", "Scheduled photo interval")) {
                 ForEach(info.cameras) { cam in
                     Picker(selection: Binding(get: { intervals[cam.serial] ?? -1 },
                                               set: { intervals[cam.serial] = $0 })) {
-                        Text("Mặc định (\(TimeText.interval(defaultFor(cam))))").tag(-1)
+                        Text(L("Mặc định", "Default") + " (\(TimeText.interval(defaultFor(cam))))").tag(-1)
                         ForEach(Self.choices, id: \.self) { Text(TimeText.interval($0)).tag($0) }
-                        Text("Tắt").tag(0)
+                        Text(L("Tắt", "Off")).tag(0)
                     } label: {
-                        Text(cam.name + (cam.door ? " · cửa" : ""))
+                        Text(cam.name + (cam.door ? L(" · cửa", " · door") : ""))
                     }
                     .disabled(!cam.enabled)
                 }
-                Text("Tối thiểu \(info.minSnapshotSeconds) giây để tránh giới hạn lượt gọi của EZVIZ.")
+                Text(L("Tối thiểu \(info.minSnapshotSeconds) giây để tránh giới hạn lượt gọi của EZVIZ.",
+                       "At least \(info.minSnapshotSeconds) seconds, to stay under the EZVIZ call limit."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Tự tải video thẻ nhớ") {
+            Section(L("Tự tải video thẻ nhớ", "Automatic SD card video download")) {
                 ForEach(info.cameras) { cam in
-                    Toggle(cam.name + (cam.door ? " · cửa" : ""), isOn: Binding(
+                    Toggle(cam.name + (cam.door ? L(" · cửa", " · door") : ""), isOn: Binding(
                         get: { autoPlayback[cam.serial] ?? true }, set: { autoPlayback[cam.serial] = $0 }))
                         .disabled(!cam.enabled)
                 }
-                Text("Khi đang giám sát, app tải video giờ mở cửa theo khung 30 phút, sau khi khung kết thúc 8 giây; khung cuối tải sau giờ đóng cửa. Mở máy muộn thì tải bù từ đầu ngày. Độc lập với ảnh định kỳ.")
+                Text(L("Khi đang giám sát, app tải video giờ mở cửa theo khung 30 phút, sau khi khung kết thúc 8 giây; khung cuối tải sau giờ đóng cửa. Mở máy muộn thì tải bù từ đầu ngày. Độc lập với ảnh định kỳ.", "While monitoring, the app downloads the opening-hours video in 30-minute windows, 8 seconds after each window ends; the last one comes after closing time. If the Mac is turned on late, the app catches up from the start of the day. This is independent of scheduled photos."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             SaveBar(changes: changes, dirty: isDirty)
@@ -236,42 +245,42 @@ private struct CamerasTab: View {
 
     var body: some View {
         Form {
-            Section("Camera đang theo dõi") {
+            Section(L("Camera đang theo dõi", "Watched cameras")) {
                 ForEach($cams) { $cam in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            TextField("Tên", text: $cam.name).frame(width: 140)
+                            TextField(L("Tên", "Name"), text: $cam.name).frame(width: 140)
                             Text("····" + cam.serial.suffix(4)).foregroundStyle(.secondary).monospaced()
                             Spacer()
-                            Toggle("Bật", isOn: $cam.enabled)
+                            Toggle(L("Bật", "On"), isOn: $cam.enabled)
                             Button(role: .destructive) { cams.removeAll { $0.serial == cam.serial } } label: {
                                 Image(systemName: "minus.circle")
                             }
                             .buttonStyle(.borderless)
-                            .help("Bỏ camera này khỏi danh sách theo dõi (không xoá ảnh cũ)")
+                            .help(L("Bỏ camera này khỏi danh sách theo dõi (không xoá ảnh cũ)", "Stop watching this camera (existing photos are kept)"))
                         }
                         HStack {
-                            Toggle("Camera hướng ra cửa (đếm khách)", isOn: Binding(
+                            Toggle(L("Camera hướng ra cửa (đếm khách)", "Camera facing the door (customer counting)"), isOn: Binding(
                                 get: { cam.door },
                                 set: { on in
                                     if on { for i in cams.indices { cams[i].door = false } }
                                     cam.door = on
                                 }))
                             if cam.door {
-                                TextField("Mô tả vị trí cửa", text: $cam.doorDescription)
+                                TextField(L("Mô tả vị trí cửa", "Describe the door view"), text: $cam.doorDescription)
                             }
                         }
                     }
                     .padding(.vertical, 2)
                 }
-                Text("Cần đúng 1 camera cửa trong các camera đang bật. Tên chỉ gồm chữ không dấu, số, _ hoặc -.")
+                Text(L("Cần đúng 1 camera cửa trong các camera đang bật. Tên chỉ gồm chữ không dấu, số, _ hoặc -.", "Exactly 1 enabled camera must be the door camera. Names may use only unaccented letters, digits, _ or -."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Camera trong tài khoản EZVIZ") {
+            Section(L("Camera trong tài khoản EZVIZ", "Cameras in the EZVIZ account")) {
                 HStack {
-                    Button(checking ? "Đang tải…" : "Tải danh sách từ tài khoản") { Task { await loadAccount() } }
+                    Button(checking ? L("Đang tải…", "Loading…") : L("Tải danh sách từ tài khoản", "Load the list from the account")) { Task { await loadAccount() } }
                         .disabled(checking)
-                    if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                    if let error { Text(MessageText.show(error)).foregroundStyle(.red).font(.callout) }
                 }
                 ForEach(account) { a in
                     HStack {
@@ -279,14 +288,14 @@ private struct CamerasTab: View {
                         Text(a.name)
                         Text(a.model).foregroundStyle(.secondary)
                         if a.encrypted {
-                            Label("Đang mã hoá video", systemImage: "lock").font(.caption).foregroundStyle(.orange)
-                                .help("Tool không giải mã ảnh. Tắt mã hoá trong app EZVIZ (app này không tự đổi cài đặt camera).")
+                            Label(L("Đang mã hoá video", "Video is encrypted"), systemImage: "lock").font(.caption).foregroundStyle(.orange)
+                                .help(L("Tool không giải mã ảnh. Tắt mã hoá trong app EZVIZ (app này không tự đổi cài đặt camera).", "Encrypted images cannot be read. Turn off encryption in the EZVIZ app (this app does not change camera settings)."))
                         }
                         Spacer()
                         if cams.contains(where: { $0.serial == a.serial }) {
-                            Text("Đang theo dõi").foregroundStyle(.secondary)
+                            Text(L("Đang theo dõi", "Watching")).foregroundStyle(.secondary)
                         } else {
-                            Button("Thêm") { add(a) }
+                            Button(L("Thêm", "Add")) { add(a) }
                         }
                     }
                 }
@@ -328,21 +337,21 @@ private struct NotificationsTab: View {
     var body: some View {
         Form {
             Section("macOS") {
-                Toggle("Hiện thông báo trên Mac", isOn: $macos)
+                Toggle(L("Hiện thông báo trên Mac", "Show notifications on this Mac"), isOn: $macos)
             }
             Section("Telegram") {
-                Toggle("Gửi thông báo qua Telegram", isOn: $telegram)
-                LabeledContent("Token bot") {
-                    Text(info.secrets.telegramBotToken == "set" ? "Đã đặt" : "Chưa đặt")
+                Toggle(L("Gửi thông báo qua Telegram", "Send notifications to Telegram"), isOn: $telegram)
+                LabeledContent(L("Token bot", "Bot token")) {
+                    Text(info.secrets.telegramBotToken == "set" ? L("Đã đặt", "Set") : L("Chưa đặt", "Not set"))
                         .foregroundStyle(info.secrets.telegramBotToken == "set" ? .green : .secondary)
                 }
                 LabeledContent("Chat") {
-                    Text(info.secrets.telegramChatId == "set" ? "Đã kết nối" : "Chưa kết nối")
+                    Text(info.secrets.telegramChatId == "set" ? L("Đã kết nối", "Connected") : L("Chưa kết nối", "Not connected"))
                         .foregroundStyle(info.secrets.telegramChatId == "set" ? .green : .secondary)
                 }
-                SecureField("Dán token mới từ @BotFather", text: $token)
+                SecureField(L("Dán token mới từ @BotFather", "Paste a new token from @BotFather"), text: $token)
                 HStack {
-                    Button("Lưu token") {
+                    Button(L("Lưu token", "Save token")) {
                         Task {
                             busy = true
                             let r = await model.saveSettings(["telegram_bot_token": token.trimmingCharacters(in: .whitespaces)])
@@ -352,16 +361,16 @@ private struct NotificationsTab: View {
                         }
                     }
                     .disabled(token.isEmpty || busy)
-                    Button("Kết nối & gửi tin thử") {
+                    Button(L("Kết nối & gửi tin thử", "Connect & send a test message")) {
                         Task { busy = true; linkResult = await model.linkTelegram(); busy = false }
                     }
                     .disabled(info.secrets.telegramBotToken != "set" || busy)
                     if busy { ProgressView().controlSize(.small) }
                 }
-                Text("Mở bot trong Telegram và gửi /start trước khi bấm Kết nối. Token chỉ được ghi vào .env, không hiện lại ở đây.")
+                Text(L("Mở bot trong Telegram và gửi /start trước khi bấm Kết nối. Token chỉ được ghi vào .env, không hiện lại ở đây.", "Open the bot in Telegram and send /start before you click Connect. The token is written only to .env and is not shown here again."))
                     .font(.caption).foregroundStyle(.secondary)
                 if let r = linkResult {
-                    Label(r.ok ? "Xong" : (r.error ?? "Không được"), systemImage: r.ok ? "checkmark.circle" : "exclamationmark.triangle")
+                    Label(r.ok ? L("Xong", "Done") : (r.error.map(MessageText.show) ?? L("Không được", "Failed")), systemImage: r.ok ? "checkmark.circle" : "exclamationmark.triangle")
                         .foregroundStyle(r.ok ? .green : .red)
                 }
             }
@@ -385,13 +394,13 @@ private struct ConnectionTab: View {
     var body: some View {
         Form {
             Section("EZVIZ Open Platform") {
-                LabeledContent("Máy chủ API", value: info.secrets.ezvizApiBase ?? "mặc định (tự chuyển vùng)")
-                LabeledContent("appKey", value: info.secrets.ezvizAppKeyTail ?? "chưa đặt")
-                LabeledContent("appSecret", value: info.secrets.ezvizAppSecret == "set" ? "Đã đặt" : "Chưa đặt")
-                Text("appKey/appSecret nằm trong .env của thư mục dự án và không hiển thị ở đây. Đổi bằng cách sửa .env hoặc chạy lệnh setup.")
+                LabeledContent(L("Máy chủ API", "API server"), value: info.secrets.ezvizApiBase ?? L("mặc định (tự chuyển vùng)", "default (region chosen automatically)"))
+                LabeledContent("appKey", value: info.secrets.ezvizAppKeyTail ?? L("chưa đặt", "not set"))
+                LabeledContent("appSecret", value: info.secrets.ezvizAppSecret == "set" ? L("Đã đặt", "Set") : L("Chưa đặt", "Not set"))
+                Text(L("appKey/appSecret nằm trong .env của thư mục dự án và không hiển thị ở đây. Đổi bằng cách sửa .env hoặc chạy lệnh setup.", "appKey/appSecret are in the project folder's .env and are not shown here. To change them, edit .env or run the setup command."))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(testing ? "Đang kiểm tra…" : "Kiểm tra kết nối") {
+                    Button(testing ? L("Đang kiểm tra…", "Testing…") : L("Kiểm tra kết nối", "Test connection")) {
                         Task { testing = true; result = await model.testConnection(); testing = false }
                     }
                     .disabled(testing)
@@ -399,22 +408,23 @@ private struct ConnectionTab: View {
                 }
                 if let r = result {
                     if r.ok {
-                        Label("Kết nối được · \(r.cameras?.count ?? 0) camera trong tài khoản", systemImage: "checkmark.circle")
+                        Label(L("Kết nối được · \(r.cameras?.count ?? 0) camera trong tài khoản",
+                                "Connected · \(plural(r.cameras?.count ?? 0, "camera")) in the account"), systemImage: "checkmark.circle")
                             .foregroundStyle(.green)
                         ForEach(r.cameras ?? []) { a in
                             HStack { OnlineBadge(online: a.online); Text(a.name); Text(a.model).foregroundStyle(.secondary) }
                         }
                     } else {
-                        Label(r.error ?? "Không kết nối được", systemImage: "exclamationmark.triangle")
+                        Label(r.error.map(MessageText.show) ?? L("Không kết nối được", "Could not connect"), systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
                     }
                 }
             }
             Section("Log") {
-                LabeledContent("Thư mục log") {
+                LabeledContent(L("Thư mục log", "Log folder")) {
                     HStack {
                         Text(info.logDir).lineLimit(1).truncationMode(.middle)
-                        Button("Mở") { model.open(URL(fileURLWithPath: info.logDir)) }
+                        Button(L("Mở", "Open")) { model.open(URL(fileURLWithPath: info.logDir)) }
                     }
                 }
             }
