@@ -7,6 +7,8 @@
   state DB; khung chưa có thì gom lại thành một lượt. Một lượt = một tin thông báo khi mọi camera xong.
 - Tiến độ lưu theo (ngày, camera, khung). Khung đang tải dở khi thoát được tải tiếp lần sau, trong hạn giữ video.
   Một khung chỉ chạy một bản; khoảng thiếu sau lần đầu + 3 lần thử lại được ghi lại, không thử lại ở mỗi tick.
+- Mac mất mạng hoặc ngủ giữa lúc tải không tính là một lần thử: khung quay về hàng đợi, giữ phần đã lưu, và tải tiếp
+  khi có mạng lại (trong hạn giữ video).
 - Tải trong luồng riêng (tối đa `WORKERS` khung cùng lúc, một khung mỗi camera); luồng chính chỉ đọc kết quả,
   nên scheduler, IPC và chụp ảnh không bao giờ phải chờ.
 """
@@ -17,6 +19,7 @@ import logging
 import queue
 import shutil
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -26,6 +29,8 @@ from typing import Any, Callable, Protocol
 from ezviz_monitor.clock import Clock, date_str, iso, parse_iso
 from ezviz_monitor.config import Camera, Config
 from ezviz_monitor.logging_setup import redact
+from ezviz_monitor.monitor.media_retention import target_day
+from ezviz_monitor.net import reachable
 from ezviz_monitor.notify.dispatcher import Dispatcher, Notification
 from ezviz_monitor.store.state import StateDB
 
@@ -37,6 +42,9 @@ TICK_SECONDS = 5
 WORKERS = 2
 MAX_DEFERRALS = 6
 DEFER_DELAY = timedelta(minutes=10)
+NETWORK_DELAY = timedelta(minutes=1)  # mất mạng: hỏi lại mỗi phút, không giới hạn số lần
+NETWORK_REASON = "Mac mất mạng hoặc vừa ngủ, chờ có mạng lại"
+SLEEP_GAP = 10.0  # giây: giờ thật chạy nhanh hơn đồng hồ monotonic chừng này nghĩa là Mac đã ngủ
 KEEP_JOB_DAYS = 8
 LIVE_LATENESS = timedelta(minutes=15)
 
@@ -99,6 +107,7 @@ class JobContext:
 
     def __init__(self, on_progress: Callable[[float, str], None]) -> None:
         self.stop = threading.Event()
+        self.network_lost = False  # Mac mất mạng/ngủ trong lúc tải: phần thiếu không tính là một lần thử
         self._aborts: list[Callable[[], None]] = []
         self._on_progress = on_progress
 
@@ -135,6 +144,9 @@ class SdRunner:
                  ctx: JobContext) -> list[dict[str, Any]]:
         from ezviz_monitor import playback
 
+        if not self._online():  # không có mạng thì khỏi mở luồng, khỏi dùng hết lượt thử lại
+            ctx.network_lost = True
+            raise playback.PlaybackError(NETWORK_REASON)
         session = playback.PlaybackSession(self.client, playback.MAX_STREAMS)
         ctx.register(session.abort)
         if ctx.stop.is_set():
@@ -143,7 +155,16 @@ class SdRunner:
         def notify(_phase: str, message: str, fraction: float) -> None:
             ctx.progress(fraction, message)
 
-        return playback.run_window(session, camera, start, end, folder, self.min_free_gb, notify)
+        # time.monotonic() đứng yên khi Mac ngủ, time.time() thì không.
+        wall, mono = time.time(), time.monotonic()
+        outcomes = playback.run_window(session, camera, start, end, folder, self.min_free_gb, notify)
+        if any(o["missing"] for o in outcomes):
+            slept = (time.time() - wall) - (time.monotonic() - mono) > SLEEP_GAP
+            ctx.network_lost = session.offline or slept or not self._online()
+        return outcomes
+
+    def _online(self) -> bool:
+        return reachable(self.client.http, self.client.secrets.ezviz_api_base)
 
 
 class InlineExecutor:
@@ -180,6 +201,7 @@ class _Result:
     kind: str  # ok | cancelled | error
     outcomes: list[dict[str, Any]] = field(default_factory=list)
     error: str = ""
+    network_lost: bool = False
 
 
 # ---------------------------------------------------------------- điều phối
@@ -235,8 +257,6 @@ class AutoPlayback:
 
     @staticmethod
     def clock_monotonic() -> float:
-        import time
-
         return time.monotonic()
 
     def on_wake(self) -> None:
@@ -266,12 +286,10 @@ class AutoPlayback:
         self._close_batches(now)
 
     def _expire(self, now: datetime) -> None:
-        """Khung chờ quá hạn giữ video: không tải nữa (file đó cũng sẽ bị dọn)."""
-        cutoff = now - timedelta(hours=self.config.media_retention_hours)
+        """Khung chờ của ngày N-4 trở về trước: không tải nữa (video ngày đó đã tới lượt dọn)."""
+        last = target_day(now.date(), self.config.media_retention_days)
         for job in self.state.playback_jobs(status=PENDING):
-            end = datetime.combine(date.fromisoformat(job["date"]),
-                                   datetime.strptime(job["window_end"], "%H:%M").time(), tzinfo=self.clock.tz)
-            if end < cutoff:
+            if date.fromisoformat(job["date"]) <= last:
                 self.state.playback_update(job["date"], job["camera"], job["window_start"], status=EXPIRED,
                                            finished_at=iso(now), message="quá hạn giữ video, không tải nữa")
 
@@ -347,6 +365,15 @@ class AutoPlayback:
         self.state.playback_update(*key, deferrals=deferrals, next_attempt_at=iso(now + DEFER_DELAY),
                                    message=reason)
 
+    def _wait_network(self, job: dict[str, Any], now: datetime, new: int = 0) -> None:
+        """Mac mất mạng: đưa khung về hàng đợi mà không tính lần hoãn; phần đã lưu được giữ và cộng dồn."""
+        if job["message"] != NETWORK_REASON:
+            log.info("%s · %s–%s: %s rồi tải tiếp (không tính lần thử)", job["camera"], job["window_start"],
+                     job["window_end"], NETWORK_REASON)
+        self.state.playback_update(job["date"], job["camera"], job["window_start"], status=PENDING,
+                                   next_attempt_at=iso(now + NETWORK_DELAY), message=NETWORK_REASON,
+                                   new_files=int(job["new_files"] or 0) + new)
+
     def _window(self, job: dict[str, Any]) -> tuple[datetime, datetime]:
         day = date.fromisoformat(job["date"])
         a = datetime.combine(day, datetime.strptime(job["window_start"], "%H:%M").time(), tzinfo=self.clock.tz)
@@ -383,9 +410,10 @@ class AutoPlayback:
             except Exception as exc:  # thông điệp có thể chứa URL có chữ ký: chỉ giữ phần đã che
                 text = str(exc) if exc.__class__.__name__ in ("PlaybackError", "MissingVideo") \
                     else f"{type(exc).__name__}: {redact(str(exc))[:160]}"
-                self.results.put(_Result(key, "error", error=text))
+                self.results.put(_Result(key, "error", error=text, network_lost=ctx.network_lost))
             else:
-                self.results.put(_Result(key, "cancelled" if ctx.stop.is_set() else "ok", outcomes))
+                self.results.put(_Result(key, "cancelled" if ctx.stop.is_set() else "ok", outcomes,
+                                         network_lost=ctx.network_lost))
 
         try:
             item.future = self.executor.submit(work)
@@ -409,9 +437,12 @@ class AutoPlayback:
                 self.state.playback_update(*result.key, status=PENDING)
                 continue
             if result.kind == "error":
-                self._finish_error(job, now, result.error)
+                if result.network_lost:
+                    self._wait_network(job, now)
+                else:
+                    self._finish_error(job, now, result.error)
             else:
-                self._finish(job, now, result.outcomes)
+                self._finish(job, now, result.outcomes, result.network_lost)
 
     def _finish_error(self, job: dict[str, Any], now: datetime, error: str) -> None:
         if is_transient(error):
@@ -425,7 +456,8 @@ class AutoPlayback:
         log.warning("%s · %s–%s: không tải được video — %s", job["camera"], job["window_start"], job["window_end"],
                     error)
 
-    def _finish(self, job: dict[str, Any], now: datetime, outcomes: list[dict[str, Any]]) -> None:
+    def _finish(self, job: dict[str, Any], now: datetime, outcomes: list[dict[str, Any]],
+                network_lost: bool = False) -> None:
         key = (job["date"], job["camera"], job["window_start"])
         total = len(outcomes)
         ok = sum(1 for o in outcomes if o["ok"])
@@ -434,13 +466,17 @@ class AutoPlayback:
         reasons = [o["reason"] for o in outcomes if o["reason"]]
         reason = reasons[0] if reasons else ""
         nothing = ok == 0 and new == 0
+        if missing and network_lost:
+            self._wait_network(job, now, new)
+            self._note_saved(job, now, new)
+            return
         if missing and nothing and is_transient(reason) and int(job["deferrals"]) < MAX_DEFERRALS:
             self.state.playback_update(*key, status=PENDING)
             self._defer(job, now, reason)
             return
         status = DONE if not missing else (FAILED if nothing else PARTIAL)
         self.state.playback_update(*key, status=status, finished_at=iso(now), segments_total=total,
-                                   segments_ok=ok, new_files=new, message=reason or None,
+                                   segments_ok=ok, new_files=int(job["new_files"] or 0) + new, message=reason or None,
                                    missing=[[iso(a), iso(b)] for a, b in missing])
         window = f"{job['window_start']}–{job['window_end']}"
         if status == DONE:
@@ -449,6 +485,9 @@ class AutoPlayback:
         else:
             log.warning("%s · %s: còn thiếu %s (%d/%d đoạn) — %s", job["camera"], window, ranges_text(missing, 8),
                         ok, total, reason or "không rõ lý do")
+        self._note_saved(job, now, new)
+
+    def _note_saved(self, job: dict[str, Any], now: datetime, new: int) -> None:
         if new:
             self.saved_at[job["camera"]] = iso(now)
             if self.on_saved:

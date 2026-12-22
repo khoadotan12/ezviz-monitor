@@ -15,6 +15,8 @@ final class PlaybackModel {
     var progress = 0.0
     var failed = false
     var refresh = 0
+    /// Lượt tải đang chạy (camera, ngày, khung giờ). Form chọn ngày vẫn đổi được trong lúc tải để xem ngày khác.
+    private(set) var active: PlaybackRequest?
     private var gaps: [String] = []
     private var generation = UUID()
 
@@ -22,6 +24,7 @@ final class PlaybackModel {
         guard !running, !worker.isRunning else { return }
         let id = UUID()
         generation = id
+        active = request
         gaps = []
         running = true
         cancelling = false
@@ -59,6 +62,7 @@ final class PlaybackModel {
             try worker.start(workspace: workspace, playback: request)
         } catch {
             running = false
+            active = nil
             failed = true
             message = error.localizedDescription
         }
@@ -96,6 +100,37 @@ struct PlaybackView: View {
         PlaybackRequest(camera: job.camera, date: job.date, from: job.from, to: job.to)
     }
 
+    /// Đang xem đúng camera và ngày của lượt tải đang chạy.
+    private var isViewingActive: Bool {
+        guard let a = job.active else { return true }
+        return a.camera == job.camera && a.day == PlaybackRequest.dayString(job.date)
+    }
+
+    /// Thông báo của lượt tải gần nhất; xem ngày/camera khác thì ghi rõ lượt tải đó là của ngày nào.
+    private var messageText: String {
+        guard let a = job.active, !isViewingActive else { return job.message }
+        return "\(a.camera) \(Self.displayDay(a.day)) \(a.begin)–\(a.finish): \(job.message)"
+    }
+
+    private func showActive(_ a: PlaybackRequest) {
+        job.camera = a.camera
+        if let d = Self.dayFormatter.date(from: a.day) { job.date = d }
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = PlaybackRequest.zone
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// "2026-12-21" → "21/12/2026".
+    static func displayDay(_ day: String) -> String {
+        let p = day.split(separator: "-")
+        return p.count == 3 ? "\(p[2])/\(p[1])/\(p[0])" : day
+    }
+
     private func download(_ r: PlaybackRequest) {
         if let workspace = model.workspace { job.start(r, workspace: workspace) }
     }
@@ -122,36 +157,54 @@ struct PlaybackView: View {
                         Spacer()
                         Text("Giờ Việt Nam").foregroundStyle(.secondary)
                     }
-                }.padding(10).disabled(job.running)
+                }.padding(10)
             }
             .environment(\.timeZone, PlaybackRequest.zone)
             .environment(\.locale, Locale(identifier: "vi_VN"))
             HStack {
-                if job.running {
-                    ProgressView(value: job.progress)
-                    Text(job.progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                    Button("Hủy tải", role: .cancel) { Task { await job.cancel() } }.disabled(job.cancelling)
+                if let r = request {
+                    Text("\(TimeText.duration(Double(r.seconds))) · \(r.segmentCount) đoạn · tối đa \(r.streamLimit) luồng")
                 } else {
-                    if let r = request {
-                        Text("\(TimeText.duration(Double(r.seconds))) · \(r.segmentCount) đoạn · tối đa \(r.streamLimit) luồng")
-                    } else {
-                        Text(cameras.isEmpty ? "Chưa có camera đang bật." :
-                            "Chọn giờ kết thúc sau giờ bắt đầu và cách hiện tại ít nhất 8 giây.")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        guard let r = request else { return }
-                        if r.seconds > 300 { confirmation = r } else { download(r) }
-                    } label: {
-                        Label(job.failed ? "Thử tải lại" : "Tải video thẻ nhớ", systemImage: "arrow.down.circle")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(request == nil || folder == nil)
+                    Text(cameras.isEmpty ? "Chưa có camera đang bật." :
+                        "Chọn giờ kết thúc sau giờ bắt đầu và cách hiện tại ít nhất 8 giây.")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    guard let r = request else { return }
+                    if r.seconds > 300 { confirmation = r } else { download(r) }
+                } label: {
+                    Label(job.failed && !job.running ? "Thử tải lại" : "Tải video thẻ nhớ", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(request == nil || folder == nil || job.running)
+                .help(job.running ? "Đang có lượt tải khác. Chờ tải xong hoặc hủy để tải khoảng này." : "Tải video từ thẻ nhớ")
+            }
+            if job.running, let a = job.active {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("Đang tải \(a.camera) · \(Self.displayDay(a.day)) · \(a.begin)–\(a.finish)",
+                                  systemImage: "arrow.down.circle")
+                            Spacer()
+                            if !isViewingActive {
+                                Button("Xem ngày đang tải") { showActive(a) }.buttonStyle(.link)
+                            }
+                        }
+                        HStack {
+                            ProgressView(value: job.progress)
+                            Text(job.progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                            Button("Hủy tải", role: .cancel) { Task { await job.cancel() } }.disabled(job.cancelling)
+                        }
+                        if !isViewingActive {
+                            Text("Bạn đang xem \(job.camera) ngày \(Self.displayDay(PlaybackRequest.dayString(job.date))): chỉ xem được video đã tải. Muốn tải khoảng này, chờ lượt tải trên xong hoặc hủy nó.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(6)
                 }
             }
             if !job.message.isEmpty {
-                Text(job.message).foregroundStyle(job.failed ? Color.orange : Color.primary)
+                Text(messageText).foregroundStyle(job.failed ? Color.orange : Color.primary)
                     .textSelection(.enabled).lineLimit(3)
             }
             if !job.missing.isEmpty {

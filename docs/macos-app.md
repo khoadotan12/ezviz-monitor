@@ -58,12 +58,11 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 
 ## Sử dụng hằng ngày
 
-- **Tự bắt đầu trong giờ mở cửa**: mở app trong giờ mở cửa (mặc định 06:00–13:30) thì giám sát tự chạy. App đang mở từ trước, hoặc Mac thức dậy, khi tới giờ mở cửa cũng tự chạy. Mỗi đợt mở cửa chỉ tự bắt đầu một lần: nếu backend lỗi, app báo lỗi và chờ bạn bấm **Bắt đầu giám sát**, không tự chạy lại liên tục.
-- **Bắt đầu giám sát** bằng tay (ví dụ ngoài giờ): nút trên thanh công cụ hoặc ở trang Tổng quan, phím tắt Cmd+Shift+R. Nút chỉ hiện khi giám sát chưa chạy.
+- **App mở là giám sát**, kể cả ngoài giờ mở cửa; không có nút bắt đầu. Backend lỗi thì app báo lỗi và tự thử lại sau 1, 5 rồi 15 phút; Mac thức dậy hoặc lưu cài đặt thì thử lại ngay.
 - Không có nút Dừng hay Khởi động lại: giám sát chỉ dừng khi thoát app. Lưu cài đặt thì app tự khởi động lại backend để áp dụng.
 - **Đóng cửa sổ** chỉ ẩn cửa sổ, giám sát vẫn chạy. Bấm icon trên Dock để mở lại.
 - **Cmd+Q** hoặc Quit trên Dock: app gửi lệnh dừng cho backend, chờ nó thoát (tối đa khoảng 8 giây, quá hạn thì buộc dừng) rồi mới thoát. Không để sót tiến trình Python.
-- Đã thoát app thì giám sát không tự chạy lại. Muốn app tự mở, bật **Mở EZVIZ Monitor khi đăng nhập** trong Settings (Cmd+,); mở trong giờ mở cửa thì giám sát tự chạy.
+- Đã thoát app thì giám sát không tự chạy lại. Muốn app tự mở, bật **Mở EZVIZ Monitor khi đăng nhập** trong Settings (Cmd+,); app mở là giám sát chạy.
 - Thẻ camera không còn công tắc Theo dõi. Bật/tắt camera trong Settings → Camera.
 - Chạy app thứ hai, hoặc chạy `ezviz-monitor run` trong lúc app đang giám sát, đều bị khoá (`run.lock` trong state dir) từ chối.
 
@@ -71,7 +70,7 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 
 | Màn hình | Nội dung |
 |----------|----------|
-| Tổng quan | Trạng thái, chế độ (giờ mở cửa / ngoài giờ), thời gian đã chạy, lần đồng bộ API gần nhất, lần chụp tới, số ảnh và sự kiện hôm nay, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh, bật/tắt theo dõi |
+| Tổng quan | Đang mở cửa hoặc Ngoài giờ, lần đồng bộ API gần nhất, lần chụp tới, số ảnh hôm nay, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh |
 | Thư viện ảnh | Lọc theo ngày, camera, khung giờ; ảnh tải dần khi cuộn; xem ảnh gốc, mở trong Finder |
 | Video thẻ nhớ | Tải video lịch sử theo khoảng giờ, xem các file đã tải và mở thư mục trong Finder |
 | Hoạt động | Kết nối camera, kết quả chụp, lỗi API và thử lại, vòng đời giám sát; lọc theo mức độ và nhóm; Mở thư mục log |
@@ -84,7 +83,7 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 3. Giữ Mac thức trong lúc tải. Thời gian tải thường gần bằng độ dài video. Mỗi file chứa tối đa 5 phút theo yêu cầu cộng vài giây đệm. Với khoảng dài hơn, app hiển thị dự toán trước khi tải.
 4. Bấm **Xem** để phát file hoặc biểu tượng thư mục để hiện trong Finder. Nếu hủy hoặc gián đoạn, chọn lại cùng khoảng giờ để tải những phần còn thiếu.
 
-Các file MP4 không tiếng ở `data/playback/<camera>/YYYY-MM-DD/` được giữ 72 giờ (xem **Giữ ảnh và video 72 giờ**). Tên file ghi khoảng giờ yêu cầu. Khi đối chiếu nhiều đoạn, xem đồng hồ trong hình để tránh đếm trùng. Cấu hình cắt clip sự kiện tự động không ảnh hưởng đến chức năng này.
+Các file MP4 không tiếng ở `data/playback/<camera>/YYYY-MM-DD/` được dọn theo ngày (xem **Dọn ảnh và video theo ngày**). Tên file ghi khoảng giờ yêu cầu. Khi đối chiếu nhiều đoạn, xem đồng hồ trong hình để tránh đếm trùng. Cấu hình cắt clip sự kiện tự động không ảnh hưởng đến chức năng này.
 
 ### Tự tải video thẻ nhớ (005)
 
@@ -93,13 +92,14 @@ Khi đang giám sát (kể cả khi đóng cửa sổ), app tự tải video gi�
 - 15 khung 30 phút mỗi camera: 06:00–06:30 … 13:00–13:30. Khung chỉ được tải sau giờ kết thúc 8 giây, nên không bao giờ xin video tương lai; khung cuối tải sau giờ đóng cửa.
 - Mở app, Mac thức dậy hoặc có mạng lại: tải bù các khung đã qua của hôm nay từ 06:00. Ví dụ bật lúc 09:12 thì tải 06:00–09:00, rồi 09:00–09:30 sau 09:30:08.
 - Dùng chung đường tải với màn Video thẻ nhớ: MP4 tốc độ thường, mỗi file 5 phút, tối đa 8 luồng cho cả tải tay lẫn tự tải, thử 4× → 2× → 1×, thử lại phần thiếu tối đa 3 lần rồi ghi khoảng thiếu. Đoạn đã có (kể cả do tải tay) không tải lại.
-- Lỗi tạm thời (camera offline, mạng, camera đang bận, đĩa gần đầy) thì khung chờ 10 phút rồi thử lại, tối đa 6 lần. Thoát app thì huỷ êm, giữ file đã xong và tải tiếp lần sau.
+- Mac mất mạng hoặc ngủ giữa lúc tải: không tính là một lần thử. Phần đã tải được giữ, thẻ camera ghi "chờ có mạng lại", app hỏi lại mỗi phút và tải tiếp khi có mạng (trong hạn giữ video).
+- Lỗi tạm thời khác (camera offline, camera đang bận, đĩa gần đầy, máy chủ EZVIZ ngắt kết nối) thì khung chờ 10 phút rồi thử lại, tối đa 6 lần. Thoát app thì huỷ êm, giữ file đã xong và tải tiếp lần sau.
 - Mỗi lượt (tất cả camera xong) gửi **một** thông báo: "Đã tải xong video 08:00–08:30 · C6N 6/6 · H3C 6/6" hoặc "Video 08:00–08:30 còn thiếu · C6N đủ · H3C thiếu 08:15–08:20". Tải bù lúc mở app gộp thành một tin. Chi tiết khoảng thiếu ghi trong **Hoạt động**.
 - Thẻ camera trên Tổng quan hiện khung đang tải và tiến độ, lượt tới, kết quả gần nhất và khoảng còn thiếu hôm nay.
 
-### Giữ ảnh và video 72 giờ
+### Dọn ảnh và video theo ngày
 
-App xoá ảnh trong `data/snapshots/` và video trong `data/playback/` cũ hơn 72 giờ (đổi trong Settings → Chung), tính theo giờ chụp hoặc giờ kết thúc đoạn video. Chạy khi bắt đầu giám sát, mỗi giờ và khi Mac thức dậy. Không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. `events.jsonl` và clip vẫn theo `retention_days` (30 ngày), nên dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`.
+Mỗi ngày một lần, app xoá ảnh trong `data/snapshots/` và video trong `data/playback/` của đúng ngày N-4 (đổi số ngày trong Settings → Chung), tính theo ngày trong tên file. Ví dụ ngày 22/12 xoá ngày 18/12; các ngày khác giữ nguyên. Lượt dọn chạy lần đầu app giám sát trong ngày, hoặc trong vòng một giờ sau 0 giờ nếu app đang chạy. Ngày nào app không chạy thì ngày N-4 tương ứng không được dọn; cần thì xoá tay trong Finder. Không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. `events.jsonl` và clip vẫn theo `retention_days` (30 ngày), nên dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`.
 
 ### Ảnh định kỳ
 

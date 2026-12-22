@@ -50,8 +50,11 @@ final class AppModel {
     private var userStopped = false
     private var pending: [String: CheckedContinuation<(Bool, String?), Never>] = [:]
     private var refreshTimer: Timer?
-    /// Đợt mở cửa đã tự bắt đầu giám sát (mỗi đợt chỉ tự bắt đầu một lần).
-    private var autoStartedSession: String?
+    private var autoStart = AutoStartPolicy()
+    private var launching = false
+    private var quitting = false
+    /// Lúc app tự thử giám sát lại sau khi lỗi.
+    var retryAt: Date? { autoStart.retryAt }
     static let maxActivity = 2000
 
     init() {
@@ -99,7 +102,9 @@ final class AppModel {
             await playback.cancel()
             workspace = url
             Self.defaults.set(url.path, forKey: Keys.workspace)
+            autoStart.reset()
             await reloadAll()
+            await autoStartIfNeeded()
         }
     }
 
@@ -113,18 +118,23 @@ final class AppModel {
 
     func start() async {
         guard let workspace else { banner = BackendError.noWorkspace.errorDescription; return }
-        guard !status.isActive, !backend.isRunning else { return }
+        guard !quitting, !launching, !status.isActive, !backend.isRunning else { return }
+        launching = true
+        defer { launching = false }
         await checkLaunchAgent()
+        guard !quitting else { return }
         if launchAgent?.running == true {
             status = .error("LaunchAgent cũ đang chạy giám sát. Bấm Chuyển đổi ở trên để dùng app thay thế.")
             return
         }
         userStopped = false
         status = .starting
+        autoStart.started(at: Date())
         appendLocal(.info, "lifecycle", "Đang khởi động giám sát…")
         do {
             try backend.start(workspace: workspace)
         } catch {
+            autoStart.failed(at: Date())
             status = .error(error.localizedDescription)
             appendLocal(.error, "lifecycle", error.localizedDescription)
         }
@@ -148,17 +158,13 @@ final class AppModel {
         return OpeningHours(start: start, end: end, timeZone: state?.timezone)
     }
 
-    /// Trong giờ mở cửa thì tự bắt đầu giám sát: khi mở app, khi tới giờ mở cửa lúc app đang mở,
-    /// và khi Mac thức dậy. Mỗi đợt mở cửa chỉ tự bắt đầu một lần: backend lỗi thì không tự chạy lại liên tục.
-    func autoStartIfNeeded(now: Date = Date()) async {
-        guard !SmokeHarness.isEnabled else { return }
-        let hours = openingHours
-        guard AutoStartPolicy.shouldStart(now: now, hours: hours, isActive: status.isActive || backend.isRunning,
-                                          hasWorkspace: workspace != nil,
-                                          launchAgentRunning: launchAgent?.running == true,
-                                          lastSession: autoStartedSession), let hours else { return }
-        autoStartedSession = hours.sessionKey(now)
-        appendLocal(.info, "lifecycle", "Đang trong giờ mở cửa (\(state?.openStart ?? settings?.openStart ?? "")–\(state?.openEnd ?? settings?.openEnd ?? "")): tự bắt đầu giám sát")
+    /// App mở là giám sát: gọi khi mở app, mỗi 30 giây và khi Mac thức dậy. Backend lỗi thì tự thử lại, giãn dần.
+    func autoStartIfNeeded(afterWake: Bool = false) async {
+        guard !SmokeHarness.isEnabled, !quitting, status != .stopping else { return }
+        let active = launching || status.isActive || backend.isRunning
+        if afterWake, !active { autoStart.reset() }
+        guard autoStart.shouldStart(now: Date(), isActive: active, hasWorkspace: workspace != nil,
+                                    launchAgentRunning: launchAgent?.running == true) else { return }
         await start()
     }
 
@@ -169,6 +175,7 @@ final class AppModel {
 
     /// Cmd+Q: dừng êm, trả về khi không còn tiến trình con.
     func shutdownForQuit() async {
+        quitting = true
         userStopped = true
         await playback.cancel()
         await backend.stop(timeout: 6)
@@ -203,6 +210,7 @@ final class AppModel {
         for (_, cont) in pending { cont.resume(returning: (false, "Backend đã dừng")) }
         pending.removeAll()
         captureInFlight.removeAll()
+        if !userStopped { autoStart.failed(at: Date()) }
         if case .error = status { return }
         if userStopped || code == 0 {
             status = .stopped
@@ -222,7 +230,7 @@ final class AppModel {
 
     func captureNow(_ camera: String) async {
         guard backend.isRunning else {
-            captureNotes[camera] = (false, "Hãy bắt đầu giám sát trước khi chụp ngay.")
+            captureNotes[camera] = (false, "Giám sát chưa sẵn sàng, app đang tự bật lại. Chờ một chút rồi chụp lại.")
             return
         }
         captureNotes[camera] = nil
@@ -289,7 +297,8 @@ final class AppModel {
                 appendLocal(.info, "lifecycle", "Đã lưu cài đặt; khởi động lại giám sát để áp dụng")
                 await restart()
             } else {
-                await refreshStatus()
+                autoStart.reset()
+                await start()
             }
         }
         return result
@@ -342,6 +351,7 @@ final class AppModel {
                 appendLocal(.info, "lifecycle", text)
                 banner = nil
                 if case .error = status { status = .stopped }
+                autoStart.reset()
             } else {
                 banner = r.error ?? "Chuyển đổi không thành công"
             }
@@ -350,6 +360,7 @@ final class AppModel {
         }
         await checkLaunchAgent()
         await refreshStatus()
+        await autoStartIfNeeded()
     }
 
     // MARK: Login item

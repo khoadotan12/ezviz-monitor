@@ -15,7 +15,7 @@ public struct MonitorState: Codable, Equatable, Sendable {
     public var dataDir: String
     public var cameras: [CameraState]
     public var monitoringPid: Int?
-    public var mediaRetentionHours: Int?
+    public var mediaRetentionDays: Int?
 
     public var isBusinessHours: Bool { mode == "business_hours" }
 }
@@ -116,7 +116,7 @@ public struct SettingsInfo: Codable, Equatable, Sendable {
     public var dataDir: String
     public var logDir: String
     public var retentionDays: Int
-    public var mediaRetentionHours: Int?
+    public var mediaRetentionDays: Int?
     public var playbackAuto: Bool?
     public var openStart: String
     public var openEnd: String

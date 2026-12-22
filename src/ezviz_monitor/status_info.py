@@ -146,7 +146,7 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
             next_any = next_at
         image = st.get("last_capture_image")
         if not image or not (config.data_dir / image).is_file():
-            # Ảnh cũ đã bị dọn (giữ 72 giờ): dùng ảnh mới nhất còn lại.
+            # Ảnh cũ đã bị dọn (ngày N-4): dùng ảnh mới nhất còn lại.
             image = latest_snapshot(config.data_dir, cam.name)
         cams.append({
             "name": cam.name,
@@ -186,5 +186,5 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "cameras": cams,
         "clips": clip_progress(config, state),
         "disk_free_gb": disk_free_gb(config.data_dir),
-        "media_retention_hours": config.media_retention_hours,
+        "media_retention_days": config.media_retention_days,
     }

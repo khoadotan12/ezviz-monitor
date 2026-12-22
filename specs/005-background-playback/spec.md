@@ -1,4 +1,4 @@
-# Feature Specification: Tự tải video thẻ nhớ nền, giờ mở cửa 06–13, giữ media 72 giờ
+# Feature Specification: Tự tải video thẻ nhớ nền, giờ mở cửa 06–13, dọn media theo ngày N-4
 
 **Feature Branch**: `feat/005-background-playback`
 **Created**: 2026-12-20
@@ -27,9 +27,9 @@ Chủ quán muốn có video thẻ nhớ của C6N và H3C trong giờ mở cử
 1. Phát hiện người/chuyển động: vẫn lưu vào `events.jsonl` (kể cả `abnormal`), không gửi macOS/Telegram; không còn tin tổng kết số người.
 2. Camera offline, thẻ nhớ, lỗi đăng nhập, ổ đĩa: giữ nguyên.
 
-### User Story 4 — Giữ ảnh và video 72 giờ (P2)
+### User Story 4 — Dọn ảnh và video theo ngày (P2)
 
-1. Ảnh `snapshots/` và video `playback/` quá 72 giờ (theo giờ chụp / giờ kết thúc đoạn) bị xoá; file đang tải, file tạm, file tên lạ, symlink, thư mục khác không bị đụng.
+1. Ảnh `snapshots/` và video `playback/` của đúng ngày N-4 (theo ngày trong tên file) bị xoá, mỗi ngày một lần; các ngày khác giữ nguyên (22/12 chỉ xoá 18/12); file đang tải, file tạm, file tên lạ, symlink, thư mục khác không bị đụng.
 2. `events.jsonl` và clip vẫn giữ 30 ngày; dòng trỏ tới ảnh đã dọn không làm `validate-data` báo lỗi.
 
 ### User Story 5 — Gỡ nút "Phân tích hôm nay" (P2)
@@ -54,12 +54,13 @@ Theo yêu cầu ngày 2026-12-20, tính năng gửi yêu cầu phân tích vào 
 - **FR-507** Một bộ điều phối với số worker giới hạn; không chặn scheduler, IPC, ảnh định kỳ hay main actor.
 - **FR-508** Một thông báo cho mỗi lượt sau khi mọi camera xong; phân biệt đủ/thiếu/lỗi; không tin rỗng, trùng, huỷ.
 - **FR-509** Không gửi thông báo phát hiện người và tổng kết số người; vẫn lưu dữ liệu.
-- **FR-510** Giữ media 72 giờ (cấu hình được), chỉ trong `snapshots/` và `playback/`; có dry run.
+- **FR-510** Mỗi ngày một lần xoá media của đúng ngày N-4 (`media_retention_days`, mặc định 4), chỉ trong `snapshots/` và `playback/`; có dry run.
 - **FR-511** Dashboard: lượt tới, khung đang tải, tiến độ, khoảng thiếu, kết quả gần nhất; màn Video thẻ nhớ làm mới khi có file mới.
 - **FR-512** Gỡ tính năng Phân tích hôm nay qua Codex (nút, Settings → Codex, dịch vụ CLI).
-- **FR-513** Trong giờ mở cửa (theo múi giờ config), app tự bắt đầu giám sát khi mở, khi tới giờ mở cửa lúc app đang mở và khi Mac thức dậy; mỗi đợt mở cửa tự bắt đầu tối đa một lần. Ngoài giờ không tự bắt đầu; nút Bắt đầu giám sát vẫn có khi chưa chạy. Bỏ nút Dừng, Khởi động lại, tuỳ chọn "Bắt đầu giám sát khi mở app" và công tắc Theo dõi trên thẻ camera; giám sát dừng khi thoát app.
+- **FR-513** App mở là tự giám sát, bất kể giờ mở cửa; không có nút Bắt đầu giám sát. Backend lỗi hoặc thoát bất thường thì app báo lỗi và tự thử lại sau 1, 5, 15 phút (chạy ổn 10 phút thì tính lại từ đầu); Mac thức dậy, đổi cài đặt hoặc đổi thư mục thì thử lại ngay. Bỏ nút Dừng, Khởi động lại, tuỳ chọn "Bắt đầu giám sát khi mở app" và công tắc Theo dõi trên thẻ camera; giám sát dừng khi thoát app. Giao diện chỉ hiện "Đang mở cửa" hoặc "Ngoài giờ", không hiện nhãn "Đang chạy" hay thời gian đã chạy; chỉ báo trạng thái giám sát khi chưa chạy hoặc lỗi. Tổng quan không có ô "Sự kiện hôm nay" (sự kiện vẫn lưu trong events.jsonl).
+- **FR-514** Mac mất mạng hoặc ngủ giữa lúc tự tải không tính vào số lần thử/hoãn: khung giữ phần đã lưu, về hàng đợi, hỏi lại mỗi phút và tải tiếp khi có mạng, trong hạn giữ video. Lỗi do camera hoặc máy chủ vẫn tính như FR-505/FR-506.
 
 ## Success Criteria
 
-- **SC-501** Test giả lập: 15 khung đủ, khởi động muộn, thức dậy, khởi động lại, khung cuối, tick trùng, thiếu một phần, hết lượt thử, 72 giờ, symlink, dời lịch chụp, chặn thông báo, đúng một tin mỗi lượt, migration.
+- **SC-501** Test giả lập: 15 khung đủ, khởi động muộn, thức dậy, khởi động lại, khung cuối, tick trùng, thiếu một phần, hết lượt thử, dọn ngày N-4, symlink, dời lịch chụp, chặn thông báo, đúng một tin mỗi lượt, migration.
 - **SC-502** Smoke test bản `.app`: ảnh cửa sổ có nội dung, đóng/mở lại cửa sổ được; main thread không đứng quá 250 ms; Quit không để lại tiến trình.

@@ -30,7 +30,7 @@ class ValidationReport:
     records: int = 0
     lines: int = 0
     files: int = 0
-    expired: int = 0  # ảnh đã bị dọn theo hạn 72 giờ; dòng trong events.jsonl vẫn giữ (30 ngày)
+    expired: int = 0  # ảnh đã bị dọn (ngày N-4 trở về trước); dòng trong events.jsonl vẫn giữ (30 ngày)
 
     @property
     def ok(self) -> bool:
@@ -117,17 +117,17 @@ def check_record(record: Any, schema: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _expired(rel: str, cutoff: Any) -> bool:
-    """Ảnh trong snapshots/ đã quá hạn giữ ảnh: thiếu file là bình thường, không phải lỗi."""
-    if cutoff is None or not rel.startswith("snapshots/"):
+def _expired(rel: str, cleaned_through: Any) -> bool:
+    """Ảnh trong snapshots/ thuộc ngày đã tới lượt dọn: thiếu file là bình thường, không phải lỗi."""
+    if cleaned_through is None or not rel.startswith("snapshots/"):
         return False
-    from ezviz_monitor.monitor.media_retention import media_time
+    from ezviz_monitor.monitor.media_retention import media_day
 
-    when = media_time("snapshots", Path(rel).name)
-    return when is not None and when < cutoff
+    day = media_day("snapshots", Path(rel).name)
+    return day is not None and day <= cleaned_through
 
 
-def validate(data_dir: Path, media_cutoff: Any = None) -> ValidationReport:
+def validate(data_dir: Path, cleaned_through: Any = None) -> ValidationReport:
     report = ValidationReport()
     schema = load_schema()
     path = data_dir / "events.jsonl"
@@ -155,7 +155,7 @@ def validate(data_dir: Path, media_cutoff: Any = None) -> ValidationReport:
         for field_name, status_name in (("image", "image_status"), ("clip", "clip_status")):
             rel = record.get(field_name)
             if record.get(status_name) == "ok" and rel and not (data_dir / rel).is_file():
-                if _expired(rel, media_cutoff):
+                if _expired(rel, cleaned_through):
                     report.expired += 1
                     continue
                 report.errors.append(f"dòng {lineno}: {status_name} = ok nhưng không có file {rel}")

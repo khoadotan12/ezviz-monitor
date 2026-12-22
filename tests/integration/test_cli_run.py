@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from ezviz_monitor import cli
+from ezviz_monitor.clock import SystemClock
 from ezviz_monitor.config import state_dir
 from ezviz_monitor.lock import ProcessLock
 from ezviz_monitor.monitor.scheduler import Scheduler
@@ -20,6 +21,7 @@ def test_second_run_exits_4(project: Path) -> None:
 
 def test_run_writes_heartbeat_and_registers_jobs(project: Path, cloud: FakeCloud, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict = {}
+    cloud.clock = SystemClock()  # `run` dùng giờ thật: token giả phải có hạn theo giờ thật
 
     def fake_forever(self: Scheduler, tick_seconds: float = 5.0) -> None:
         seen["jobs"] = [j.name for j in self.jobs]

@@ -7,11 +7,11 @@
 - **Backend (Python, tiến trình `serve` do app quản lý)**
   - `monitor/auto_playback.py`: `AutoPlayback` — điều phối duy nhất. Tick 5 giây: thu kết quả → hết hạn → đối chiếu khung đã qua (tạo một *lượt*/batch) → giao việc (≤2 worker, ≤1 việc/camera) → đóng lượt và gửi một tin. Tiến độ lưu ở SQLite (`playback_job`, `playback_batch`). `SdRunner` gọi `playback.run_window`.
   - `playback.py`: `GlobalSlots` (khoá file, 8 luồng chung cho tải tay và tự tải), `run_window`, `saved_parts` nhận cả file tải tay khác ranh giới.
-  - `monitor/media_retention.py`: dọn `snapshots/` và `playback/` theo giờ trong tên file; bỏ qua symlink, file tạm, file lạ, thư mục đang tải, file vừa ghi.
+  - `monitor/media_retention.py`: dọn `snapshots/` và `playback/` đúng ngày N-4 theo tên file, mỗi ngày một lần; bỏ qua symlink, file tạm, file lạ, thư mục đang tải, file vừa ghi.
   - `migrations.py`: migration `005-open-end-1330-h3c-300`, chạy một lần (mốc trong state DB), sửa theo dòng để giữ chú thích/serial.
   - `monitor/snapshots.py`: `next_due` từ lượt chụp gần nhất (cả chụp tay), gập về giờ mở cửa kế tiếp.
   - `monitor/modes.py` `is_detection`, `monitor/alarms.py`, `monitor/daily.py`: không gửi tin phát hiện người / tổng kết; `dispatcher.purge_legacy_detection`.
-  - `status_info.build_state`: thêm `auto_playback` từng camera, `media_retention_hours`; `serve` gửi `playback_saved`.
+  - `status_info.build_state`: thêm `auto_playback` từng camera, `media_retention_days`; `serve` gửi `playback_saved`.
 - **App (SwiftUI)**: `AutoPlaybackStatus` trong state; thẻ camera có `AutoPlaybackRow`; Settings có công tắc tự tải từng camera và số giờ giữ media; màn Video thẻ nhớ làm mới khi nhận `playback_saved`; gỡ toàn bộ tích hợp Codex (004); `SmokeHarness` + `macos/scripts/smoke_app.sh`.
 
 ## Quyết định

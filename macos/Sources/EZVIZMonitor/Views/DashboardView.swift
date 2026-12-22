@@ -18,7 +18,7 @@ struct DashboardView: View {
                         }
                     }
                 } else {
-                    Text("Chưa có dữ liệu camera. Bấm Bắt đầu giám sát.")
+                    Text("Chưa có dữ liệu camera.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -38,38 +38,27 @@ private struct StatusHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 10) {
-                    StatusPill(status: model.status)
-                    if let s = model.state {
-                        Label(s.isBusinessHours ? "Giờ mở cửa" : "Ngoài giờ",
-                              systemImage: s.isBusinessHours ? "storefront" : "moon.stars")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    Text(uptimeText(now: ctx.date)).foregroundStyle(.secondary).monospacedDigit()
+                OpeningBadge().font(.title3.weight(.semibold))
+                // Đang giám sát bình thường thì không cần ghi gì; chỉ báo khi chưa chạy.
+                if model.status != .running {
+                    Text(statusText)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            HStack(spacing: 8) {
-                if !(model.status.isActive || model.status == .stopping) {
-                    Button { Task { await model.start() } } label: {
-                        Label("Bắt đầu giám sát", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .controlSize(.large)
         }
         .padding(16)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func uptimeText(now: Date) -> String {
-        guard model.status == .running, let start = TimeText.parse(model.state?.startedAt) else {
-            return model.status == .running ? "Đang chạy" : "Giám sát chưa chạy"
+    private var statusText: String {
+        if model.launchAgent?.running == true { return "Chờ chuyển LaunchAgent cũ sang app" }
+        if model.workspace == nil { return "Chưa chọn thư mục dự án" }
+        switch model.status {
+        case .error: return "Giám sát đang lỗi"
+        case .stopping: return "Đang dừng giám sát…"
+        default: return "Đang bật giám sát…"
         }
-        return "Đã chạy \(TimeText.duration(now.timeIntervalSince(start)))"
     }
 }
 
@@ -83,7 +72,6 @@ private struct MetricsGrid: View {
                    icon: "arrow.triangle.2.circlepath")
             Metric(title: "Lần chụp tới", value: TimeText.short(TimeText.parse(s?.nextCaptureAt)), icon: "timer")
             Metric(title: "Ảnh hôm nay", value: s.map { "\($0.today.snapshots)" } ?? "—", icon: "photo")
-            Metric(title: "Sự kiện hôm nay", value: s.map { "\($0.today.events)" } ?? "—", icon: "bell.badge")
             Metric(title: "Dung lượng dữ liệu", value: s.map { ByteText.string($0.storageBytes) } ?? "—",
                    icon: "internaldrive")
         }

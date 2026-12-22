@@ -17,7 +17,7 @@ from ezviz_monitor.logging_setup import register_secret
 
 DEFAULT_API_BASE = "https://open.ezvizlife.com"
 DEFAULT_OPEN_END = "13:30"
-DEFAULT_MEDIA_RETENTION_HOURS = 72
+DEFAULT_MEDIA_RETENTION_DAYS = 4  # hôm nay N: xoá ảnh và video của ngày N-4
 MIN_SNAPSHOT_SECONDS = 30
 CAMERA_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -182,7 +182,7 @@ class Config:
     project_dir: Path
     data_dir: Path
     retention_days: int = 30
-    media_retention_hours: int = DEFAULT_MEDIA_RETENTION_HOURS
+    media_retention_days: int = DEFAULT_MEDIA_RETENTION_DAYS
     schedule: Schedule = field(default_factory=Schedule)
     abnormal: Abnormal = field(default_factory=Abnormal)
     customer: Customer = field(default_factory=Customer)
@@ -273,8 +273,8 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         raise ConfigError("data_dir", "thư mục dữ liệu không được chứa .env")
 
     retention = _int(raw, "retention_days", 30, "retention_days", minimum=1)
-    media_hours = _int(raw, "media_retention_hours", DEFAULT_MEDIA_RETENTION_HOURS, "media_retention_hours",
-                       minimum=1, maximum=24 * 365)
+    media_days = _int(raw, "media_retention_days", DEFAULT_MEDIA_RETENTION_DAYS, "media_retention_days",
+                      minimum=1, maximum=365)
 
     s = _section(raw, "schedule")
     schedule = Schedule(
@@ -379,7 +379,7 @@ def parse_config(raw: dict[str, Any], project: Path) -> Config:
         project_dir=project,
         data_dir=data_dir,
         retention_days=retention,
-        media_retention_hours=media_hours,
+        media_retention_days=media_days,
         schedule=schedule,
         abnormal=abnormal,
         customer=customer,

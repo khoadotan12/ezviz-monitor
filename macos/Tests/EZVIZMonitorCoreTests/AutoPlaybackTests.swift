@@ -7,7 +7,7 @@ final class AutoPlaybackTests: XCTestCase {
         let line = """
         {"type":"state","mode":"business_hours","open_start":"06:00","open_end":"13:30",
          "today":{"date":"2026-12-16","snapshots":1,"events":0},"storage_bytes":1,"data_dir":"/d",
-         "media_retention_hours":72,
+         "media_retention_days":4,
          "cameras":[{"name":"H3C","door":false,"enabled":true,"snapshot_seconds":300,
            "auto_playback":{"enabled":true,"next_run_at":"2026-12-16T09:30:08+07:00",
              "current":{"date":"2026-12-16","window":"08:30–09:00","progress":0.5,"message":"đoạn 3/6","started_at":null},
@@ -18,7 +18,7 @@ final class AutoPlaybackTests: XCTestCase {
         """.replacingOccurrences(of: "\n", with: "")
         guard case let .state(s) = try BackendMessage.decode(Data(line.utf8)) else { return XCTFail() }
         XCTAssertEqual(s.openEnd, "13:30")
-        XCTAssertEqual(s.mediaRetentionHours, 72)
+        XCTAssertEqual(s.mediaRetentionDays, 4)
         let auto = try XCTUnwrap(s.cameras.first?.autoPlayback)
         XCTAssertEqual(auto.todayDone, 5)
         XCTAssertEqual(auto.current?.progress, 0.5)

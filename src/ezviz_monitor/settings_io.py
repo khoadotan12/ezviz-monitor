@@ -113,7 +113,7 @@ def settings_get(project: Path, state: Any = None) -> dict[str, Any]:
         "data_dir": str(config.data_dir),
         "log_dir": str(log_dir()),
         "retention_days": config.retention_days,
-        "media_retention_hours": config.media_retention_hours,
+        "media_retention_days": config.media_retention_days,
         "playback_auto": config.playback.auto,
         "open_start": f"{config.schedule.open_start:%H:%M}",
         "open_end": f"{config.schedule.open_end:%H:%M}",
@@ -158,7 +158,7 @@ def apply_settings(text: str, changes: dict[str, Any]) -> str:
     simple = {
         "data_dir": (None, "data_dir"),
         "retention_days": (None, "retention_days"),
-        "media_retention_hours": (None, "media_retention_hours"),
+        "media_retention_days": (None, "media_retention_days"),
         "playback_auto": ("playback", "auto"),
         "open_start": ("schedule", "open_start"),
         "open_end": ("schedule", "open_end"),
@@ -202,7 +202,7 @@ def settings_set(project: Path, changes: dict[str, Any]) -> dict[str, Any]:
     """Áp dụng thay đổi; sai thì không ghi gì và trả lỗi theo trường."""
     if not isinstance(changes, dict):
         raise SettingsError("settings", "phải là một object JSON")
-    unknown = set(changes) - {"data_dir", "retention_days", "media_retention_hours", "playback_auto", "open_start", "open_end", "macos_notifications",
+    unknown = set(changes) - {"data_dir", "retention_days", "media_retention_days", "playback_auto", "open_start", "open_end", "macos_notifications",
                               "telegram_enabled", "cameras", "telegram_bot_token"}
     if unknown:
         raise SettingsError(sorted(unknown)[0], "không hỗ trợ")

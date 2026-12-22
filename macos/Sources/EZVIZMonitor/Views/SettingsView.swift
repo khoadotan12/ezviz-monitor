@@ -73,7 +73,7 @@ private struct GeneralTab: View {
     let info: SettingsInfo
     @State private var dataDir = ""
     @State private var retention = 30
-    @State private var mediaHours = 72
+    @State private var mediaDays = 4
 
     var body: some View {
         @Bindable var model = model
@@ -94,8 +94,8 @@ private struct GeneralTab: View {
                 Text("Đường dẫn tương đối tính từ thư mục dự án. Thư mục dữ liệu không được chứa .env. Đổi thư mục không di chuyển dữ liệu cũ.")
                     .font(.caption).foregroundStyle(.secondary)
                 Stepper("Lưu events.jsonl và clip \(retention) ngày", value: $retention, in: 1...365)
-                Stepper("Giữ ảnh và video thẻ nhớ \(mediaHours) giờ", value: $mediaHours, in: 1...720, step: 1)
-                Text("Ảnh trong snapshots/ và video trong playback/ cũ hơn số giờ này được app tự xoá (mỗi giờ, khi bắt đầu và khi Mac thức dậy). Không đụng tới file đang tải, file lạ hay thư mục khác.")
+                Stepper("Mỗi ngày xoá ảnh và video của \(mediaDays) ngày trước", value: $mediaDays, in: 1...365)
+                Text("Ví dụ chọn 4 thì ngày 22/12 app xoá ảnh trong snapshots/ và video trong playback/ của ngày 18/12. Mỗi ngày dọn một lần, các ngày khác giữ nguyên. Không đụng tới file đang tải, file lạ hay thư mục khác.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Khởi động") {
@@ -108,21 +108,21 @@ private struct GeneralTab: View {
                         Button("Mở Cài đặt") { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
-                Text("Trong giờ mở cửa, app tự bắt đầu giám sát khi mở, khi tới giờ mở cửa và khi Mac thức dậy. Giám sát chỉ dừng khi bạn thoát app.")
+                Text("App mở là tự giám sát, kể cả ngoài giờ mở cửa. Giám sát chỉ dừng khi bạn thoát app; nếu lỗi thì app tự thử lại.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             SaveBar(changes: {
-                var c: [String: Any] = ["retention_days": retention, "media_retention_hours": mediaHours]
+                var c: [String: Any] = ["retention_days": retention, "media_retention_days": mediaDays]
                 if dataDir != relativeDataDir { c["data_dir"] = dataDir }
                 return c
             }, dirty: dataDir != relativeDataDir || retention != info.retentionDays
-                || mediaHours != (info.mediaRetentionHours ?? 72))
+                || mediaDays != (info.mediaRetentionDays ?? 4))
         }
         .formStyle(.grouped)
         .onAppear {
             dataDir = relativeDataDir
             retention = info.retentionDays
-            mediaHours = info.mediaRetentionHours ?? 72
+            mediaDays = info.mediaRetentionDays ?? 4
             model.loginItemStatus = SMAppService.mainApp.status
         }
     }

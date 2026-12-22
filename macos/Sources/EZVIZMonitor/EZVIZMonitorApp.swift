@@ -13,14 +13,6 @@ struct EZVIZMonitorApp: App {
                 .background(WindowOpener())
         }
         .defaultSize(width: 1180, height: 780)
-        .commands {
-            CommandGroup(after: .appInfo) {
-                Divider()
-                Button("Bắt đầu giám sát") { Task { await delegate.model.start() } }
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
-                    .disabled(delegate.model.status.isActive)
-            }
-        }
 
         Settings {
             SettingsView()
@@ -53,13 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await model.reloadAll()
             await model.autoStartIfNeeded()
         }
-        // Mac thức dậy trong giờ mở cửa: tự bắt đầu (nếu đợt mở cửa này chưa tự bắt đầu).
+        // Mac thức dậy: nếu giám sát chưa chạy (vd lỗi lúc ngủ) thì chạy lại ngay.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [model] _ in
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(5))
-                await model.autoStartIfNeeded()
+                await model.autoStartIfNeeded(afterWake: true)
             }
         }
         SmokeHarness.run(model: model, delegate: self)

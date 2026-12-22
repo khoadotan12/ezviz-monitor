@@ -83,7 +83,7 @@ def test_default_open_end_is_13(tmp_path: Path) -> None:
     text = OLD.replace('open_end = "12:00"\n', "")
     cfg = parse_config(__import__("tomllib").loads(text), tmp_path)
     assert cfg.schedule.open_end.strftime("%H:%M") == "13:30"
-    assert cfg.media_retention_hours == 72 and cfg.playback.auto
+    assert cfg.media_retention_days == 4 and cfg.playback.auto
     assert all(c.auto_playback for c in cfg.cameras)
 
 
@@ -92,12 +92,12 @@ def test_settings_round_trip_for_playback_and_retention(tmp_path: Path) -> None:
 
     proj = project(tmp_path)
     before = settings_get(proj)
-    assert before["media_retention_hours"] == 72 and before["playback_auto"] is True
+    assert before["media_retention_days"] == 4 and before["playback_auto"] is True
     assert all(c["auto_playback"] for c in before["cameras"])
     cams = before["cameras"]
     cams[1]["auto_playback"] = False
-    settings_set(proj, {"cameras": cams, "media_retention_hours": 48})
+    settings_set(proj, {"cameras": cams, "media_retention_days": 7})
     after = settings_get(proj)
     assert [c["auto_playback"] for c in after["cameras"]] == [True, False, True]
-    assert after["media_retention_hours"] == 48
+    assert after["media_retention_days"] == 7
     assert [c["serial"] for c in after["cameras"]] == ["SERIAL-C6N-REAL", "SERIAL-H3C-REAL", "SERIAL-KHO"]

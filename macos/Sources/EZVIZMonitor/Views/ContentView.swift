@@ -54,49 +54,20 @@ struct ContentView: View {
             }
             .navigationTitle(section?.title ?? "EZVIZ Monitor")
         }
-        .toolbar { MonitorToolbar() }
     }
 }
 
-struct MonitorToolbar: ToolbarContent {
+/// "Đang mở cửa" hoặc "Ngoài giờ", tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.
+struct OpeningBadge: View {
     @Environment(AppModel.self) private var model
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            StatusPill(status: model.status)
-            if !(model.status.isActive || model.status == .stopping) {
-                Button { Task { await model.start() } } label: {
-                    Label("Bắt đầu giám sát", systemImage: "play.fill")
-                }
-                .help("Bắt đầu giám sát")
-                .disabled(model.workspace == nil)
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { ctx in
+            if let open = model.openingHours?.contains(ctx.date) ?? model.state?.isBusinessHours {
+                Label(open ? "Đang mở cửa" : "Ngoài giờ", systemImage: open ? "storefront" : "moon.stars")
+                    .foregroundStyle(open ? Color.green : Color.secondary)
             }
         }
-    }
-}
-
-struct StatusPill: View {
-    let status: MonitorStatus
-
-    var color: Color {
-        switch status {
-        case .running: return .green
-        case .starting, .stopping: return .orange
-        case .stopped: return .secondary
-        case .error: return .red
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(status.title).font(.callout.weight(.medium))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.12), in: Capsule())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Trạng thái giám sát: \(status.title)")
     }
 }
 
@@ -105,10 +76,8 @@ private struct SidebarStatus: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            OpeningBadge().font(.caption)
             if let s = model.state {
-                Label(s.isBusinessHours ? "Giờ mở cửa" : "Ngoài giờ",
-                      systemImage: s.isBusinessHours ? "storefront" : "moon.stars")
-                    .font(.caption)
                 Text("\(s.openStart)–\(s.openEnd)").font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -121,6 +90,11 @@ private struct Banners: View {
     @Environment(AppModel.self) private var model
     @State private var confirmMigrate = false
 
+    private func errorText(_ message: String) -> String {
+        guard model.launchAgent?.running != true, let at = model.retryAt else { return message }
+        return "\(message) App tự thử lại lúc \(TimeText.short(at))."
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let la = model.launchAgent, la.needsMigration {
@@ -132,7 +106,7 @@ private struct Banners: View {
                 }
             }
             if case let .error(message) = model.status {
-                BannerRow(icon: "exclamationmark.triangle.fill", tint: .red, text: message) {
+                BannerRow(icon: "exclamationmark.triangle.fill", tint: .red, text: errorText(message)) {
                     Button("Mở log") { model.open(model.logDir) }
                 }
             }
@@ -146,7 +120,7 @@ private struct Banners: View {
             Button("Chuyển đổi") { Task { await model.migrateLaunchAgent() } }
             Button("Huỷ", role: .cancel) {}
         } message: {
-            Text("App sẽ dừng LaunchAgent com.local.ezviz-monitor, chuyển file plist vào thư mục sao lưu (không xoá) và gỡ app phụ cũ chỉ dùng để mở thư mục dữ liệu. config.toml, .env và dữ liệu không bị thay đổi. Sau đó giám sát chỉ chạy khi bạn bấm Bắt đầu.")
+            Text("App sẽ dừng LaunchAgent com.local.ezviz-monitor, chuyển file plist vào thư mục sao lưu (không xoá) và gỡ app phụ cũ chỉ dùng để mở thư mục dữ liệu. config.toml, .env và dữ liệu không bị thay đổi. Sau đó app tự giám sát mỗi khi mở.")
         }
     }
 }

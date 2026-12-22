@@ -31,9 +31,11 @@ class FakeSd:
         self.errors: list[Exception] = []
         self.existing = False
         self.reason = "Mất kết nối khi tải video."
+        self.network_lost = False
 
     def __call__(self, camera, start, end, folder, ctx):  # noqa: ANN001
         self.calls.append((camera.name, start, end))
+        ctx.network_lost = self.network_lost
         if self.errors:
             raise self.errors.pop(0)
         out = []
@@ -173,6 +175,51 @@ def test_transient_failure_defers_then_one_summary(make_app, project: Path, cloc
     assert downloads(mac) == ["Đã tải xong video 06:00–07:00 · C6N 12/12"]
 
 
+def test_lost_network_never_uses_up_attempts(make_app, project: Path, clock, sd: FakeSd, mac) -> None:
+    enable(project, h3c_auto=False)
+    at(clock, "06:30:08")
+    app = make_app(playback_runner=sd)
+    from ezviz_monitor.playback import PlaybackError
+
+    sd.network_lost = True
+    sd.errors = [PlaybackError("mất mạng") for _ in range(20)]
+    for _ in range(20):  # nhiều hơn hẳn MAX_DEFERRALS
+        app.auto_playback.tick()
+        clock.advance(61)
+    job = app.state.playback_job("2026-12-15", "C6N", "06:00")
+    assert len(sd.calls) == 20
+    assert job["status"] == "pending" and job["deferrals"] == 0 and "chờ có mạng lại" in job["message"]
+    assert downloads(mac) == []
+    sd.network_lost = False
+    app.auto_playback.tick()
+    app.auto_playback.tick()
+    assert app.state.playback_job("2026-12-15", "C6N", "06:00")["status"] == "done"
+    assert downloads(mac) == ["Đã tải xong video 06:00–06:30 · C6N 6/6"]
+
+
+def test_network_lost_after_some_segments_resumes_the_rest(make_app, project: Path, clock, sd: FakeSd, mac) -> None:
+    enable(project, h3c_auto=False)
+    at(clock, "06:30:08")
+    app = make_app(playback_runner=sd)
+    saved: list[tuple[str, str]] = []
+    app.auto_playback.on_saved = lambda camera, day: saved.append((camera, day))
+    day = clock.now().date()
+    gap = tuple(datetime.combine(day, datetime.strptime(t, "%H:%M").time(), clock.tz) for t in ("06:15", "06:30"))
+    sd.missing["C6N"], sd.network_lost = [gap], True
+    app.auto_playback.tick()
+    job = app.state.playback_job("2026-12-15", "C6N", "06:00")
+    assert job["status"] == "pending" and job["deferrals"] == 0 and job["new_files"] == 3
+    assert saved == [("C6N", "2026-12-15")] and downloads(mac) == []
+    # Có mạng lại nhưng thẻ nhớ thiếu thật: lúc này mới chốt là thiếu.
+    sd.network_lost, sd.existing = False, True
+    clock.advance(61)
+    app.auto_playback.tick()
+    app.auto_playback.tick()
+    job = app.state.playback_job("2026-12-15", "C6N", "06:00")
+    assert job["status"] == "partial" and job["new_files"] == 3
+    assert downloads(mac) == ["Video 06:00–06:30 còn thiếu · C6N thiếu 06:15–06:30"]
+
+
 def test_already_downloaded_window_is_silent(make_app, project: Path, clock, sd: FakeSd, mac) -> None:
     enable(project)
     sd.existing = True  # tải tay trước đó: mọi đoạn "Đã có"
@@ -236,9 +283,46 @@ def test_old_queued_window_expires_instead_of_downloading(make_app, project: Pat
     app = make_app(playback_runner=sd)
     app.state.playback_add_batch("old", "2026-12-11", "live", "2026-12-11T06:30:08+07:00",
                                  [("C6N", "06:00", "06:30")])
-    at(clock, "05:00:00")  # 2026-12-15: hơn 72 giờ sau
+    at(clock, "05:00:00")  # 2026-12-15: ngày N-4 là 2026-12-11
     app.auto_playback.tick()
     assert app.state.playback_job("2026-12-11", "C6N", "06:00")["status"] == "expired" and not sd.calls
+
+
+def test_window_from_three_days_ago_is_not_expired(make_app, project: Path, clock, sd: FakeSd) -> None:
+    enable(project, h3c_auto=False)
+    at(clock, "06:00:00", day="2026-12-12")
+    app = make_app(playback_runner=sd)
+    app.state.playback_add_batch("old", "2026-12-12", "live", "2026-12-12T06:30:08+07:00",
+                                 [("C6N", "06:00", "06:30")])
+    at(clock, "23:00:00")  # 2026-12-15: quá 72 giờ nhưng chưa tới lượt dọn
+    app.auto_playback.tick()
+    assert app.state.playback_job("2026-12-12", "C6N", "06:00")["status"] != "expired"
+
+
+def test_media_cleanup_runs_once_a_day(make_app, project: Path, clock, sd: FakeSd) -> None:
+    import os
+    import time
+
+    def snap(app, day: str) -> Path:
+        path = app.config.data_dir / f"snapshots/C6N/{day}_08-00-00.jpg"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+        os.utime(path, (time.time() - 3600,) * 2)
+        return path
+
+    enable(project)
+    at(clock, "00:30:00")  # 2026-12-15
+    app = make_app(playback_runner=sd)
+    first, keep = snap(app, "2026-12-11"), snap(app, "2026-12-12")
+    app.media_cleanup()
+    assert not first.exists() and keep.exists()
+    again = snap(app, "2026-12-11")
+    at(clock, "23:59:00")
+    app.media_cleanup()  # cùng ngày: không dọn lần hai
+    assert again.exists() and keep.exists()
+    at(clock, "00:10:00", day="2026-12-16")
+    app.media_cleanup()  # sang ngày mới: chỉ xoá ngày 12/12
+    assert not keep.exists() and again.exists()
 
 
 def test_status_for_dashboard(make_app, project: Path, clock, sd: FakeSd) -> None:
@@ -254,4 +338,4 @@ def test_status_for_dashboard(make_app, project: Path, clock, sd: FakeSd) -> Non
     assert c6n["enabled"] and c6n["today_done"] == 5 and c6n["today_windows"] == 15
     assert c6n["next_run_at"].startswith("2026-12-15T09:00:08")
     assert c6n["last"]["status"] == "done" and c6n["saved_at"]
-    assert state["open_end"] == "13:30" and state["media_retention_hours"] == 72
+    assert state["open_end"] == "13:30" and state["media_retention_days"] == 4

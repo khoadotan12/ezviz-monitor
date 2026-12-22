@@ -66,10 +66,14 @@ class App:
     auto_playback: AutoPlayback
 
     def media_cleanup(self) -> None:
-        """Giữ ảnh và video thẻ nhớ 72 giờ; bỏ qua thư mục đang có lượt tải (005 §4)."""
+        """Mỗi ngày một lần: xoá ảnh và video của ngày N-4; bỏ qua thư mục đang có lượt tải (005 §4)."""
+        today = self.clock.now().date()
+        if self.state.last_media_cleanup == date_str(today):
+            return
         busy = self.auto_playback.busy_folders()
-        cleanup_media(self.config.data_dir, self.clock.now(), self.config.media_retention_hours,
+        cleanup_media(self.config.data_dir, today, self.config.media_retention_days,
                       busy=lambda folder: folder in busy)
+        self.state.set_last_media_cleanup(date_str(today))
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -174,6 +178,6 @@ def register_jobs(app: App) -> None:
     app.auto_playback.start()
     s.add_job("auto_playback", AUTO_PLAYBACK_TICK_SECONDS, app.auto_playback.tick)
     s.on_wake(app.auto_playback.on_wake)
-    # Ảnh và video giữ 72 giờ: lúc bắt đầu, mỗi giờ và khi thức dậy.
+    # Dọn ảnh và video ngày N-4 mỗi ngày một lần; job chạy mỗi giờ chỉ để biết đã sang ngày mới chưa.
     s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.media_cleanup)
     s.on_wake(app.media_cleanup)

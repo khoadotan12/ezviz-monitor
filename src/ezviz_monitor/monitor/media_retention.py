@@ -1,9 +1,11 @@
-"""Giữ ảnh và video thẻ nhớ đã tải trong 72 giờ gần nhất (005 §4).
+"""Dọn ảnh và video thẻ nhớ đã tải theo ngày: hôm nay là N thì xoá đúng ngày N-4 (005 §4).
+
+Các ngày khác, kể cả ngày cũ hơn N-4, giữ nguyên. App gọi mỗi ngày một lần (`App.media_cleanup`).
 
 Chỉ đụng tới hai thư mục do app quản lý trong thư mục dữ liệu:
-- `snapshots/<camera>/<YYYY-MM-DD_HH-MM-SS>[_N].jpg`: tuổi tính theo giờ chụp (tên file, giờ VN).
-- `playback/<camera>/<YYYY-MM-DD>/<camera>_<YYYYMMDD>_<HHMMSS>-<HHMMSS>[_partial|_sample].mp4`: tuổi tính theo
-  giờ kết thúc đoạn ghi.
+- `snapshots/<camera>/<YYYY-MM-DD_HH-MM-SS>[_N].jpg`: ngày lấy từ tên file (giờ VN).
+- `playback/<camera>/<YYYY-MM-DD>/<camera>_<YYYYMMDD>_<HHMMSS>-<HHMMSS>[_partial|_sample].mp4`: ngày ghi
+  lấy từ tên file.
 
 Bỏ qua: file đang ghi (`.part`, `.tmp`, thư mục `.download-*`), file vừa sửa trong 15 phút, thư mục đang có lượt tải,
 tên lạ, symlink và mọi thứ ngoài hai thư mục trên. Không bao giờ xoá gì trên thẻ nhớ camera.
@@ -17,14 +19,12 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
-from zoneinfo import ZoneInfo
 
 log = logging.getLogger("ezviz_monitor.retention")
 
-ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 ROOTS = ("snapshots", "playback")
 RECENT_WRITE = timedelta(minutes=15)
 SNAPSHOT_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})(?:_\d+)?\.(?:jpe?g|png)$", re.I)
@@ -33,30 +33,28 @@ PLAYBACK_RE = re.compile(r"^[A-Za-z0-9_-]+?_(\d{8})_(\d{6})-(\d{6})(?:_(?:partia
 
 @dataclass
 class MediaCleanup:
-    cutoff: datetime
+    day: date  # ngày bị dọn
     files: list[Path] = field(default_factory=list)
     skipped: list[tuple[Path, str]] = field(default_factory=list)
     folders: list[Path] = field(default_factory=list)
     bytes: int = 0
 
 
-def media_time(root: str, name: str) -> datetime | None:
-    """Giờ dùng để tính tuổi file; None nếu tên không đúng mẫu do app tạo."""
+def target_day(today: date, days: int) -> date:
+    """Ngày bị dọn khi hôm nay là `today`."""
+    return today - timedelta(days=days)
+
+
+def media_day(root: str, name: str) -> date | None:
+    """Ngày của file; None nếu tên không đúng mẫu do app tạo."""
+    m = (SNAPSHOT_RE if root == "snapshots" else PLAYBACK_RE).match(name)
+    if not m:
+        return None
     try:
         if root == "snapshots":
-            m = SNAPSHOT_RE.match(name)
-            if not m:
-                return None
-            return datetime.strptime(f"{m.group(1)} {m.group(2)}{m.group(3)}{m.group(4)}",
-                                     "%Y-%m-%d %H%M%S").replace(tzinfo=ZONE)
-        m = PLAYBACK_RE.match(name)
-        if not m:
-            return None
-        start = datetime.strptime(f"{m.group(1)} {m.group(2)}", "%Y%m%d %H%M%S")
-        end = datetime.strptime(f"{m.group(1)} {m.group(3)}", "%Y%m%d %H%M%S")
-        if end < start:
-            end += timedelta(days=1)
-        return end.replace(tzinfo=ZONE)
+            return datetime.strptime("".join(m.groups()), "%Y-%m-%d%H%M%S").date()
+        datetime.strptime(m.group(3), "%H%M%S")
+        return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").date()
     except ValueError:
         return None
 
@@ -69,10 +67,10 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
-def scan(data_dir: Path, now: datetime, hours: int,
+def scan(data_dir: Path, today: date, days: int,
          busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
-    """Liệt kê file quá hạn (không xoá)."""
-    result = MediaCleanup(cutoff=now - timedelta(hours=hours))
+    """Liệt kê file của đúng ngày `today - days` (không xoá)."""
+    result = MediaCleanup(day=target_day(today, days))
     wall = time.time()
     for name in ROOTS:
         root = data_dir / name
@@ -90,11 +88,11 @@ def scan(data_dir: Path, now: datetime, hours: int,
                 path = folder / fname
                 if fname.startswith(".") or fname.endswith((".part", ".tmp")):
                     continue
-                when = media_time(name, fname)
-                if when is None:
+                day = media_day(name, fname)
+                if day is None:
                     result.skipped.append((path, "tên lạ"))
                     continue
-                if when >= result.cutoff:
+                if day != result.day:
                     continue
                 try:
                     st = path.lstat()
@@ -112,9 +110,9 @@ def scan(data_dir: Path, now: datetime, hours: int,
     return result
 
 
-def cleanup_media(data_dir: Path, now: datetime, hours: int, dry_run: bool = False,
+def cleanup_media(data_dir: Path, today: date, days: int, dry_run: bool = False,
                   busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
-    result = scan(data_dir, now, hours, busy)
+    result = scan(data_dir, today, days, busy)
     if dry_run:
         return result
     for path in result.files:
@@ -143,6 +141,6 @@ def cleanup_media(data_dir: Path, now: datetime, hours: int, dry_run: bool = Fal
             except OSError:
                 pass
     if result.files:
-        log.info("Dọn ảnh và video quá %d giờ: xoá %d file (%.1f MB)", hours, len(result.files),
+        log.info("Dọn ảnh và video ngày %s: xoá %d file (%.1f MB)", result.day, len(result.files),
                  result.bytes / 1024**2)
     return result

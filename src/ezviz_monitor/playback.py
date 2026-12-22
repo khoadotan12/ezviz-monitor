@@ -33,7 +33,7 @@ from ezviz_monitor.clock import SystemClock
 from ezviz_monitor.config import load_config, load_secrets, project_dir, state_dir
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import EzvizError
-from ezviz_monitor.net import http_client
+from ezviz_monitor.net import http_client, is_offline_error
 
 ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 PADDING = timedelta(seconds=4)
@@ -215,6 +215,7 @@ class PlaybackSession:
         self.active = 0
         self.speed = 4
         self.stop = threading.Event()
+        self.offline = False  # the Mac itself lost its network during this session
         self.opening = threading.Lock()
         self.capacity = threading.Condition()
         self.encoders = threading.Semaphore(2)
@@ -314,7 +315,9 @@ def download(session, cam, start, end, path, progress):
             recorded = spans[0].end
         else:
             reason = "Chờ luồng quá lâu."
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        if is_offline_error(exc):
+            session.offline = True
         reason = "Mất kết nối khi tải video."
     except EzvizError as exc:
         reason = f"EZVIZ từ chối yêu cầu, mã {exc.code}."

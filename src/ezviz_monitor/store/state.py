@@ -167,6 +167,8 @@ class StateDB:
         for column in ADDED_CAMERA_COLUMNS:
             if column not in have:
                 self.conn.execute(f"ALTER TABLE camera_state ADD COLUMN {column} TEXT")
+        if "last_media_cleanup" not in {row[1] for row in self.conn.execute("PRAGMA table_info(meta)")}:
+            self.conn.execute("ALTER TABLE meta ADD COLUMN last_media_cleanup TEXT")
         self.conn.execute("INSERT OR IGNORE INTO meta (id, first_run_date) VALUES (1, ?)", (today,))
 
     def close(self) -> None:
@@ -191,6 +193,15 @@ class StateDB:
         row = self._one("SELECT first_run_date FROM meta WHERE id = 1")
         assert row
         return row["first_run_date"]
+
+    @property
+    def last_media_cleanup(self) -> str | None:
+        """Ngày gần nhất đã dọn ảnh và video (mỗi ngày một lần)."""
+        row = self._one("SELECT last_media_cleanup FROM meta WHERE id = 1")
+        return row["last_media_cleanup"] if row else None
+
+    def set_last_media_cleanup(self, day: str) -> None:
+        self._exec("UPDATE meta SET last_media_cleanup = ? WHERE id = 1", (day,))
 
     # ------------------------------------------------------------ migrations
 
