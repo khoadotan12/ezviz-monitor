@@ -70,7 +70,7 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 
 | Màn hình | Nội dung |
 |----------|----------|
-| Tổng quan | Đang mở cửa hoặc Ngoài giờ, lần đồng bộ API gần nhất, lần chụp tới, số ảnh hôm nay, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh |
+| Tổng quan | Đang mở cửa hoặc Ngoài giờ, số ảnh và số video thẻ nhớ hôm nay / tổng, số ảnh và video sẽ bị xoá vào ngày mai, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh |
 | Thư viện ảnh | Lọc theo ngày, camera, khung giờ; ảnh tải dần khi cuộn; xem ảnh gốc, mở trong Finder |
 | Video thẻ nhớ | Tải video lịch sử theo khoảng giờ, xem các file đã tải và mở thư mục trong Finder |
 | Hoạt động | Kết nối camera, kết quả chụp, lỗi API và thử lại, vòng đời giám sát; lọc theo mức độ và nhóm; Mở thư mục log |

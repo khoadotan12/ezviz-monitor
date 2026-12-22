@@ -12,10 +12,17 @@ struct DashboardView: View {
                 MetricsGrid()
                 Text("Camera").font(.title3.weight(.semibold))
                 if let cams = model.state?.cameras, !cams.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)], spacing: 16) {
-                        ForEach(cams) { cam in
-                            CameraCardView(camera: cam, preview: $preview)
+                    // Mỗi hàng 2 thẻ, cùng mép trên và cùng chiều cao dù nội dung dài ngắn khác nhau.
+                    ForEach(Array(stride(from: 0, to: cams.count, by: 2)), id: \.self) { i in
+                        HStack(alignment: .top, spacing: 16) {
+                            CameraCardView(camera: cams[i], preview: $preview)
+                            if i + 1 < cams.count {
+                                CameraCardView(camera: cams[i + 1], preview: $preview)
+                            } else if cams.count > 1 {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                            }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     Text("Chưa có dữ liệu camera.")
@@ -67,11 +74,15 @@ private struct MetricsGrid: View {
 
     var body: some View {
         let s = model.state
+        let m = s?.media
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
-            Metric(title: "Đồng bộ API gần nhất", value: TimeText.short(TimeText.parse(s?.lastSyncAt)),
-                   icon: "arrow.triangle.2.circlepath")
-            Metric(title: "Lần chụp tới", value: TimeText.short(TimeText.parse(s?.nextCaptureAt)), icon: "timer")
-            Metric(title: "Ảnh hôm nay", value: s.map { "\($0.today.snapshots)" } ?? "—", icon: "photo")
+            Metric(title: "Ảnh hôm nay / tổng", value: m.map { "\($0.snapshotsToday) / \($0.snapshotsTotal)" } ?? "—",
+                   icon: "photo")
+            Metric(title: "Video hôm nay / tổng", value: m.map { "\($0.playbackToday) / \($0.playbackTotal)" } ?? "—",
+                   icon: "film")
+            Metric(title: m.map { "Ngày mai xoá (\($0.deleteDay))" } ?? "Ngày mai xoá",
+                   value: m.map { "\($0.snapshotsDeleteTomorrow) ảnh, \($0.playbackDeleteTomorrow) video" } ?? "—",
+                   icon: "trash")
             Metric(title: "Dung lượng dữ liệu", value: s.map { ByteText.string($0.storageBytes) } ?? "—",
                    icon: "internaldrive")
         }
@@ -102,7 +113,7 @@ struct CameraCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(camera.name).font(.headline)
@@ -112,12 +123,13 @@ struct CameraCardView: View {
                                 .background(.blue.opacity(0.15), in: Capsule())
                         }
                     }
+                    .frame(height: 18)
                     Text([camera.model, camera.doorDescription].compactMap { $0?.isEmpty == false ? $0 : nil }
                         .joined(separator: " · ").ifEmpty("—"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                OnlineBadge(online: camera.online, enabled: camera.enabled)
+                OnlineBadge(online: camera.online, enabled: camera.enabled).frame(height: 18)
             }
             Button { preview = model.imageURL(camera.lastCaptureImage) } label: {
                 AsyncThumbnail(url: model.imageURL(camera.lastCaptureImage), maxPixel: 640)
@@ -156,6 +168,7 @@ struct CameraCardView: View {
                     .lineLimit(3)
                     .textSelection(.enabled)
             }
+            Spacer(minLength: 0)
             HStack {
                 Button {
                     Task { await model.captureNow(camera.name) }
@@ -174,6 +187,7 @@ struct CameraCardView: View {
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
         .opacity(camera.enabled ? 1 : 0.6)
     }

@@ -45,7 +45,13 @@ enum SmokeHarness {
                           "app_running": true])
             delegate.showMainWindow()
             try? await Task.sleep(for: .seconds(1.5))
+            // Thẻ camera dài ngắn khác nhau vẫn phải thẳng hàng.
+            model.captureNotes["C6N"] = (false, "Dòng lỗi thử để thẻ C6N dài hơn thẻ H3C")
+            try? await Task.sleep(for: .seconds(0.5))
             record("reopened", model)
+            scrollContent(by: 160)
+            try? await Task.sleep(for: .seconds(0.5))
+            record("scrolled", model)
             await model.stop()
             record("stopped", model)
             write(model)
@@ -59,6 +65,16 @@ enum SmokeHarness {
 
     private static func mainWindow() -> NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true && $0.canBecomeMain }
+    }
+
+    /// Cuộn vùng nội dung lớn nhất, để thấy nội dung có chui dưới thanh tiêu đề không.
+    private static func scrollContent(by dy: CGFloat) {
+        func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+        guard let root = mainWindow()?.contentView,
+              let scroll = all(root).max(by: { $0.frame.width < $1.frame.width }) else { return }
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + dy))
+        scroll.reflectScrolledClipView(clip)
     }
 
     private static func record(_ name: String, _ model: AppModel) {
@@ -76,6 +92,11 @@ enum SmokeHarness {
                     try? png.write(to: url)
                     step["image"] = url.lastPathComponent
                 }
+                // Ảnh đúng như trên màn hình (cacheDisplay không vẽ nền thanh tiêu đề và hiệu ứng vật liệu).
+                if let cg = composited(window),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: outDir.appending(path: "\(name)-screen.png"))
+                }
                 step["distinct_colors_content"] = distinctColors(rep, skipTop: 60)
                 step["window_visible"] = window.isVisible
             }
@@ -83,6 +104,15 @@ enum SmokeHarness {
             step["window_visible"] = false
         }
         steps.append(step)
+    }
+
+    /// Chụp cửa sổ của chính app sau khi WindowServer ghép hình. SDK mới ẩn hàm này nên gọi qua dlsym.
+    private static func composited(_ window: NSWindow) -> CGImage? {
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let includingWindow: UInt32 = 1 << 3, boundsIgnoreFraming: UInt32 = 1 << 0
+        return unsafeBitCast(sym, to: Fn.self)(.null, includingWindow, UInt32(window.windowNumber),
+                                               boundsIgnoreFraming)?.takeRetainedValue()
     }
 
     /// Số màu khác nhau (lượng tử hoá) trên lưới 48×32 dưới toolbar. Rất ít màu = vùng nội dung trống trơn.

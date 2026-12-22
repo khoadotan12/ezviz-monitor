@@ -27,6 +27,9 @@ serial = "SMOKEH3C"
 TOML
 printf '{"id":"smoke-1","type":"scheduled","date":"%s"}\n' "$TODAY" > "$WS/data/events.jsonl"
 
+mkdir -p "$WS/data/playback/C6N/$TODAY"
+touch "$WS/data/snapshots/C6N/${TODAY}_06-00-00.jpg" "$WS/data/playback/C6N/$TODAY/C6N_${TODAY//-/}_060000-060500.mp4"
+
 echo "Thư mục smoke: $ROOT"
 env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy -u ALL_PROXY -u all_proxy \
   EZVIZ_SMOKE_DIR="$OUT" EZVIZ_SMOKE_WORKSPACE="$WS" EZVIZ_SMOKE_QUIT=1 \

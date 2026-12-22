@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import EZVIZMonitorCore
 
@@ -52,9 +53,27 @@ struct ContentView: View {
                     }
                 }
             }
+            // Thanh tiêu đề trong suốt: cắt ở mép trên để nội dung không cuộn chui dưới chữ.
+            .clipped()
             .navigationTitle(section?.title ?? "EZVIZ Monitor")
         }
+        // Không dùng toolbarBackground(.hidden): trên macOS 27 nó làm NavigationSplitView lặp bố cục, app crash khi mở.
+        .background(PlainTitlebar())
     }
+}
+
+/// Bỏ nền và đường kẻ của thanh tiêu đề: cả hai thò sang trái 2pt qua vạch chia thanh bên.
+private struct PlainTitlebar: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.titlebarAppearsTransparent = true
+            window?.titlebarSeparatorStyle = .none
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
 }
 
 /// "Đang mở cửa" hoặc "Ngoài giờ", tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.

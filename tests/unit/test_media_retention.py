@@ -102,3 +102,26 @@ def test_validate_treats_cleaned_snapshots_as_expired(tmp_path: Path) -> None:
     report = validate(data, cleaned_through=TODAY - timedelta(days=4))
     assert report.expired == 1
     assert report.errors == ["dòng 2: image_status = ok nhưng không có file snapshots/C6N/2026-12-19_08-00-00.jpg"]
+
+
+def test_media_counts_match_what_tomorrow_deletes(tmp_path: Path) -> None:
+    from ezviz_monitor.status_info import media_counts
+
+    data = tmp_path / "data"
+    touch(data / "snapshots/C6N/2026-12-22_08-00-00.jpg")
+    touch(data / "snapshots/C6N/2026-12-21_08-00-00.jpg")
+    touch(data / "snapshots/H3C/2026-12-19_08-00-00.jpg")
+    touch(data / "snapshots/H3C/2026-12-19_08-05-00.jpg.part")
+    touch(data / "playback/C6N/2026-12-22/C6N_20261222_060000-060500.mp4")
+    touch(data / "playback/C6N/2026-12-19/C6N_20261219_060000-060500.mp4")
+    touch(data / "playback/C6N/2026-12-19/C6N_20261219_060500-060600_partial.mp4")
+    touch(data / "playback/C6N/2026-12-19/.download-x/C6N_20261219_070000-070500.mp4")
+    counts = media_counts(data, TODAY, 4)
+    assert counts == {
+        "delete_date": "2026-12-19",
+        "snapshots_today": 1, "snapshots_total": 3, "snapshots_delete_tomorrow": 1,
+        "playback_today": 1, "playback_total": 3, "playback_delete_tomorrow": 2,
+    }
+    gone = cleanup_media(data, TODAY + timedelta(days=1), 4, dry_run=True).files
+    assert len(gone) == counts["snapshots_delete_tomorrow"] + counts["playback_delete_tomorrow"]
+    assert media_counts(tmp_path / "missing", TODAY, 4)["snapshots_total"] == 0

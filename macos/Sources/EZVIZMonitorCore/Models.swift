@@ -16,8 +16,26 @@ public struct MonitorState: Codable, Equatable, Sendable {
     public var cameras: [CameraState]
     public var monitoringPid: Int?
     public var mediaRetentionDays: Int?
+    public var media: MediaCounts?
 
     public var isBusinessHours: Bool { mode == "business_hours" }
+}
+
+/// Số file ảnh và video thẻ nhớ đang có, và số sẽ bị dọn vào ngày mai (của ngày `deleteDate`, YYYY-MM-DD).
+public struct MediaCounts: Codable, Equatable, Sendable {
+    public var snapshotsToday: Int
+    public var snapshotsTotal: Int
+    public var snapshotsDeleteTomorrow: Int
+    public var playbackToday: Int
+    public var playbackTotal: Int
+    public var playbackDeleteTomorrow: Int
+    public var deleteDate: String
+
+    /// "19/12"
+    public var deleteDay: String {
+        let p = deleteDate.split(separator: "-")
+        return p.count == 3 ? "\(p[2])/\(p[1])" : deleteDate
+    }
 }
 
 public struct TodayCounts: Codable, Equatable, Sendable {

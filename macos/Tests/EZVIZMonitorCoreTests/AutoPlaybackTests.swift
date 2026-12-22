@@ -8,6 +8,8 @@ final class AutoPlaybackTests: XCTestCase {
         {"type":"state","mode":"business_hours","open_start":"06:00","open_end":"13:30",
          "today":{"date":"2026-12-16","snapshots":1,"events":0},"storage_bytes":1,"data_dir":"/d",
          "media_retention_days":4,
+         "media":{"snapshots_today":3,"snapshots_total":9,"snapshots_delete_tomorrow":2,"playback_today":1,
+           "playback_total":5,"playback_delete_tomorrow":4,"delete_date":"2026-12-13"},
          "cameras":[{"name":"H3C","door":false,"enabled":true,"snapshot_seconds":300,
            "auto_playback":{"enabled":true,"next_run_at":"2026-12-16T09:30:08+07:00",
              "current":{"date":"2026-12-16","window":"08:30–09:00","progress":0.5,"message":"đoạn 3/6","started_at":null},
@@ -19,6 +21,8 @@ final class AutoPlaybackTests: XCTestCase {
         guard case let .state(s) = try BackendMessage.decode(Data(line.utf8)) else { return XCTFail() }
         XCTAssertEqual(s.openEnd, "13:30")
         XCTAssertEqual(s.mediaRetentionDays, 4)
+        XCTAssertEqual(s.media?.playbackDeleteTomorrow, 4)
+        XCTAssertEqual(s.media?.deleteDay, "13/12")
         let auto = try XCTUnwrap(s.cameras.first?.autoPlayback)
         XCTAssertEqual(auto.todayDone, 5)
         XCTAssertEqual(auto.current?.progress, 0.5)
@@ -30,6 +34,7 @@ final class AutoPlaybackTests: XCTestCase {
         let line = #"{"type":"state","mode":"after_hours","open_start":"06:00","open_end":"12:00","today":{"date":"d","snapshots":0,"events":0},"storage_bytes":0,"data_dir":"/d","cameras":[{"name":"C6N","door":true,"enabled":true,"snapshot_seconds":60}]}"#
         guard case let .state(s) = try BackendMessage.decode(Data(line.utf8)) else { return XCTFail() }
         XCTAssertNil(s.cameras.first?.autoPlayback)
+        XCTAssertNil(s.media)
     }
 
     func testPlaybackSavedMessage() throws {

@@ -6,7 +6,7 @@ import json
 import shutil
 import os
 import time as _time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +60,23 @@ def today_counts(data_dir: Path, day: str) -> dict[str, int]:
         "clips": sum(1 for r in rows if r.get("type") == "video_clip" and r.get("clip_status") == "ok"),
         "abnormal": sum(1 for r in rows if r.get("abnormal") is True),
     }
+
+
+def media_counts(data_dir: Path, today: date, retention_days: int) -> dict[str, Any]:
+    """Số file ảnh và video thẻ nhớ: hôm nay, tổng, và của ngày sẽ bị dọn vào ngày mai (005 §4)."""
+    from ezviz_monitor.monitor.media_retention import media_day, target_day
+
+    doomed = target_day(today + timedelta(days=1), retention_days)
+    out: dict[str, Any] = {"delete_date": date_str(doomed)}
+    for root in ("snapshots", "playback"):
+        days = []
+        for _current, dirs, files in os.walk(data_dir / root):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]  # thư mục tạm .download-*
+            days += [d for d in (media_day(root, name) for name in files) if d is not None]
+        out[f"{root}_today"] = days.count(today)
+        out[f"{root}_total"] = len(days)
+        out[f"{root}_delete_tomorrow"] = days.count(doomed)
+    return out
 
 
 def sd_text(st: dict[str, Any]) -> str:
@@ -181,6 +198,7 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "last_sync_at": last_sync,
         "next_capture_at": _iso_or_none(next_any),
         "today": {"date": date_str(now), **today_counts(config.data_dir, date_str(now))},
+        "media": media_counts(config.data_dir, now.date(), config.media_retention_days),
         "storage_bytes": storage_bytes(config.data_dir) if config.data_dir.exists() else 0,
         "data_dir": str(config.data_dir),
         "cameras": cams,
