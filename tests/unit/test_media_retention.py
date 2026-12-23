@@ -8,10 +8,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ezviz_monitor.monitor.media_retention import cleanup_media, media_day
+from ezviz_monitor.monitor.media_retention import cleanup_media, media_day, target_day
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-TODAY = date(2026, 12, 22)  # ngày bị dọn: 18/12
+TODAY = date(2026, 12, 22)
+DAY = date(2026, 12, 18)  # N-4
 OLD = time.time() - 3600
 
 
@@ -61,8 +62,8 @@ def test_media_day_comes_from_the_file_name() -> None:
 def test_dry_run_lists_only_day_n_minus_4(tmp_path: Path) -> None:
     data = tmp_path / "data"
     files = tree(data)
-    result = cleanup_media(data, TODAY, 4, dry_run=True)
-    assert result.day == date(2026, 12, 18)
+    result = cleanup_media(data, [DAY], dry_run=True)
+    assert target_day(TODAY, 4) == DAY and result.days_found == [DAY]
     assert set(result.files) == {files[k] for k in TARGET}
     assert all(p.exists() for p in files.values())
 
@@ -71,21 +72,21 @@ def test_cleanup_keeps_every_other_day_and_unmanaged_file(tmp_path: Path) -> Non
     data = tmp_path / "data"
     files = tree(data)
     busy = {data / "playback/H3C/2026-12-18"}
-    cleanup_media(data, TODAY, 4, busy=lambda folder: folder in busy)
+    cleanup_media(data, [DAY], busy=lambda folder: folder in busy)
     gone = TARGET - {"mp4_partial"}
     for key, path in files.items():
         assert path.exists() == (key not in gone), key
     assert files["link_file"].is_symlink()  # symlink không bị đụng tới, đích ngoài thư mục càng không
     # Khi thư mục hết bận: video được xoá, thư mục ngày rỗng được dọn, thư mục camera giữ lại.
     files["unknown"].unlink()
-    cleanup_media(data, TODAY, 4)
+    cleanup_media(data, [DAY])
     assert not (data / "playback/H3C/2026-12-18").exists()
     assert (data / "playback/H3C").is_dir() and (data / "snapshots/C6N").is_dir()
     assert files["work"].exists() and files["mp4_older"].exists()
 
 
 def test_no_managed_roots_is_a_no_op(tmp_path: Path) -> None:
-    assert cleanup_media(tmp_path / "missing", TODAY, 4).files == []
+    assert cleanup_media(tmp_path / "missing", [DAY]).files == []
 
 
 def test_validate_treats_cleaned_snapshots_as_expired(tmp_path: Path) -> None:
@@ -118,10 +119,10 @@ def test_media_counts_match_what_tomorrow_deletes(tmp_path: Path) -> None:
     touch(data / "playback/C6N/2026-12-19/.download-x/C6N_20261219_070000-070500.mp4")
     counts = media_counts(data, TODAY, 4)
     assert counts == {
-        "delete_date": "2026-12-19",
+        "delete_date": "2026-12-19", "delete_days": ["2026-12-19"],
         "snapshots_today": 1, "snapshots_total": 3, "snapshots_delete_tomorrow": 1,
         "playback_today": 1, "playback_total": 3, "playback_delete_tomorrow": 2,
     }
-    gone = cleanup_media(data, TODAY + timedelta(days=1), 4, dry_run=True).files
+    gone = cleanup_media(data, [date(2026, 12, 19)], dry_run=True).files
     assert len(gone) == counts["snapshots_delete_tomorrow"] + counts["playback_delete_tomorrow"]
     assert media_counts(tmp_path / "missing", TODAY, 4)["snapshots_total"] == 0

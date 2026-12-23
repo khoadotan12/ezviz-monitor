@@ -79,8 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true && $0.canBecomeMain }
+    }
+
     func showMainWindow() {
-        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && $0.canBecomeMain }) {
+        if let window = Self.mainWindow {
             window.makeKeyAndOrderFront(nil)
         } else {
             Self.openMainWindow?()

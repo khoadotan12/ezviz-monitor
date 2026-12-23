@@ -32,7 +32,7 @@ TEMPLATE = """\
   - `timestamp` có múi giờ; `date` dùng để lọc theo ngày.
 - `snapshots/<camera>/` và `clips/<camera>/`: tên file là giờ chụp hoặc giờ bắt đầu clip.
 - `playback/<camera>/YYYY-MM-DD/` chứa MP4 tốc độ thường từ thẻ nhớ, mỗi file tối đa 5 phút, tên ghi giờ bắt đầu–kết thúc. {playback_note}
-- Ảnh trong `snapshots/` và video trong `playback/` được dọn theo ngày: mỗi ngày app xoá ảnh và video của **{media_days} ngày trước**; `events.jsonl` giữ {retention_days} ngày, nên dòng cũ có thể trỏ tới ảnh đã bị dọn.
+- Ảnh trong `snapshots/` và video trong `playback/` được dọn theo ngày: mỗi ngày app hỏi chủ quán rồi mới xoá ảnh và video của **{media_days} ngày trước**; `events.jsonl` giữ {retention_days} ngày, nên dòng cũ có thể trỏ tới ảnh đã bị dọn.
 - Trong `playback/`, file đuôi `_partial.mp4` là phần video đã cứu được, tên ghi khoảng giờ ước tính. Không coi khoảng trống giữa các phần là có hình. File đuôi `_sample.mp4` là mẫu ngắn. Tên file có thể lệch vài giây. Dùng đồng hồ trên hình, loại phần trùng. Các file này không có trong events.jsonl hay coverage.
 
 ## Yêu cầu đếm khách

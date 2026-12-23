@@ -54,9 +54,13 @@ enum SmokeHarness {
             try? await Task.sleep(for: .seconds(0.5))
             record("scrolled", model)
             await englishTour(model)
+            await cleanupDialog(model)
             await model.stop()
             record("stopped", model)
             write(model)
+            // Hộp thoại dọn dữ liệu đang mở cũng không được chặn thoát app.
+            model.cleanupDialog.update(samplePrompt("quit")) { _, _ in }
+            try? await Task.sleep(for: .seconds(1))
             // Thoát như Cmd+Q. Gọi qua run loop (không gọi thẳng trong Task trên main queue): applicationShouldTerminate
             // trả .terminateLater rồi chờ một Task khác trên main actor, gọi thẳng ở đây sẽ tự chặn chính nó.
             if env["EZVIZ_SMOKE_QUIT"] == "1" {
@@ -99,10 +103,56 @@ enum SmokeHarness {
         try? await Task.sleep(for: .seconds(0.5))
     }
 
+    private static func samplePrompt(_ id: String) -> CleanupPrompt {
+        CleanupPrompt(id: id, days: ["2026-12-19", "2026-12-20"], snapshots: 262, playback: 117, bytes: 2_581_900_000,
+                      oldBefore: "2026-11-24", oldLines: 30, oldFiles: 5)
+    }
+
+    /// Hộp thoại dọn dữ liệu: đóng cửa sổ chính rồi gửi đề nghị, bấm từng nút và ghi câu trả lời. Không xoá gì.
+    private static func cleanupDialog(_ model: AppModel) async {
+        let original = LanguageStore.shared.current
+        var answers: [String: Any] = [:]
+        for (language, button) in [(AppLanguage.vi, 1), (.en, 0)] {
+            model.setLanguage(language)
+            if language == .vi { mainWindow()?.performClose(nil); try? await Task.sleep(for: .seconds(1)) }
+            let name = "cleanup-\(language.rawValue)"
+            model.cleanupDialog.update(samplePrompt(name)) { _, confirm in answers[name] = confirm }
+            for _ in 0..<40 where mainWindow()?.attachedSheet == nil { try? await Task.sleep(for: .seconds(0.1)) }
+            try? await Task.sleep(for: .seconds(0.7))
+            guard let sheet = mainWindow()?.attachedSheet else { answers[name] = "không thấy hộp thoại"; continue }
+            capture(sheet, name)
+            func buttons(_ v: NSView) -> [NSButton] { ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap(buttons) }
+            let labels = button == 1 ? ["Huỷ", "Cancel"] : ["Xoá", "Delete"]
+            let all = sheet.contentView.map(buttons) ?? []
+            steps.append(["name": name, "buttons": all.map { "\($0.title)[\($0.keyEquivalent.debugDescription)]" }])
+            all.first { labels.contains($0.title) }?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.7))
+        }
+        model.setLanguage(original)
+        steps.append(["name": "cleanup", "answers": answers, "sheet_left": mainWindow()?.attachedSheet != nil])
+    }
+
     private static func capture(_ window: NSWindow, _ name: String) {
-        guard let cg = composited(window),
-              let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: outDir.appending(path: "\(name)-screen.png"))
+        var rep = composited(window).map { NSBitmapImageRep(cgImage: $0) }
+        // Hộp thoại gắn vào cửa sổ (sheet) có thể không chụp riêng được: vẽ lại nội dung của nó.
+        if rep == nil, let view = window.contentView?.superview ?? window.contentView {
+            rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+            if let rep {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                // Nền của hộp thoại là vật liệu trong suốt, không có trong bản vẽ lại: tô nền phía sau cho đọc được chữ.
+                if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = ctx
+                    window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        NSColor.windowBackgroundColor.setFill()
+                        NSRect(origin: .zero, size: rep.size).fill(using: .destinationOver)
+                    }
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            }
+        }
+        if rep == nil { steps.append(["name": "\(name)-capture-failed", "number": window.windowNumber]) }
+        try? rep?.representation(using: .png, properties: [:])?.write(to: outDir.appending(path: "\(name)-screen.png"))
     }
 
     private static func mainWindow() -> NSWindow? {

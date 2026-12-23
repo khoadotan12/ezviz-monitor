@@ -121,7 +121,7 @@ class Server:
         from ezviz_monitor.status_info import build_state
 
         return build_state(self.app.config, self.clock, self.app.state, self.app.snapshots, self.started_at,
-                           playback=self.app.auto_playback)
+                           playback=self.app.auto_playback, cleanup=self.app.cleaner.prompt)
 
     def send_state(self) -> None:
         try:
@@ -165,6 +165,15 @@ class Server:
                 reply(False, error=redact(str(exc)))
             else:
                 reply(True, {"image": record["image"], "timestamp": record["timestamp"]})
+            self.send_state()
+        elif name == "cleanup":
+            try:
+                data = self.app.cleaner.answer(str(cmd.get("prompt", "")), cmd.get("confirm") is True)
+            except Exception as exc:
+                log.warning("Không dọn được dữ liệu cũ: %s", exc)
+                reply(False, error=redact(str(exc)))
+            else:
+                reply(True, data)
             self.send_state()
         elif name == "__invalid__":
             log.warning("Bỏ qua lệnh không phải JSON từ app")

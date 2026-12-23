@@ -80,7 +80,7 @@ private struct MetricsGrid: View {
                    icon: "photo")
             Metric(title: L("Video hôm nay / tổng", "Videos today / total"), value: m.map { "\($0.playbackToday) / \($0.playbackTotal)" } ?? "—",
                    icon: "film")
-            Metric(title: m.map { L("Ngày mai xoá (\($0.deleteDay))", "Deleted tomorrow (\($0.deleteDay))") } ?? L("Ngày mai xoá", "Deleted tomorrow"),
+            Metric(title: m.map { L("Ngày mai hỏi xoá (\($0.deleteDay))", "To delete tomorrow (\($0.deleteDay))") } ?? L("Ngày mai hỏi xoá", "To delete tomorrow"),
                    value: m.map { L("\($0.snapshotsDeleteTomorrow) ảnh, \($0.playbackDeleteTomorrow) video",
                                       plural($0.snapshotsDeleteTomorrow, "photo") + ", "
                                           + plural($0.playbackDeleteTomorrow, "video")) } ?? "—",

@@ -9,7 +9,7 @@ Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVI
 - Chạy khi Mac mở: tự khởi động lúc đăng nhập, không cần máy chạy 24/7. Camera vẫn tự ghi hình 24/7 vào thẻ nhớ.
 - **06:00–13:30 (giờ mở cửa)**: lưu mọi lần phát hiện người, ảnh định kỳ (C6N 60 giây, H3C 5 phút) và tự tải video thẻ nhớ theo từng khung 30 phút, để ChatGPT đếm khách. Mỗi khung tải xong gửi **1** tin "Đã tải xong video 08:00–08:30 · C6N 6/6 · H3C 6/6" (hoặc báo khoảng còn thiếu).
 - **Ngoài giờ**: camera mất kết nối, thẻ nhớ lỗi hoặc không có thẻ, lỗi đăng nhập EZVIZ thì báo ngay qua thông báo macOS và Telegram. Phát hiện người/chuyển động vẫn được lưu (đánh dấu bất thường) nhưng **không** gửi thông báo.
-- Ảnh trong `snapshots/` và video trong `playback/` được dọn mỗi ngày một lần: hôm nay là ngày N thì xoá ngày N-4; `events.jsonl` và clip giữ 30 ngày.
+- Ảnh trong `snapshots/` và video trong `playback/` được dọn mỗi ngày một lần, sau khi bạn đồng ý trong app: hôm nay là ngày N thì hỏi xoá ngày N-4; `events.jsonl` và clip giữ 30 ngày.
 - Mở Mac sau một thời gian tắt hoặc ngủ: tool kéo về các sự kiện đã bỏ lỡ và gửi 1 tin tổng hợp.
 - Tool **không** tự phân tích ảnh. Phần phân tích do ChatGPT làm.
 
@@ -77,6 +77,7 @@ Dự án làm theo quy trình [Spec Kit](https://github.com/github/spec-kit): sp
 | [003 · Video thẻ nhớ](specs/003-sd-playback/spec.md) | Tải video theo giờ từ thẻ, giao thức và kiểm thử |
 | [specs/004-codex-analysis/](specs/004-codex-analysis/) | Nút Phân tích hôm nay qua Codex (đã gỡ ở 005) |
 | [specs/006-ui-language/](specs/006-ui-language/) | Giao diện tiếng Anh và chọn ngôn ngữ |
+| [specs/007-cleanup-confirm/](specs/007-cleanup-confirm/) | Hỏi trước khi dọn dữ liệu cũ |
 
 ## Rủi ro đã biết
 

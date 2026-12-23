@@ -56,6 +56,7 @@ final class AppModel {
     private var autoStart = AutoStartPolicy()
     private var launching = false
     private var quitting = false
+    let cleanupDialog = CleanupDialog()
     /// Lúc app tự thử giám sát lại sau khi lỗi.
     var retryAt: Date? { autoStart.retryAt }
     static let maxActivity = 2000
@@ -201,6 +202,9 @@ final class AppModel {
         case let .state(s):
             state = s
             if status == .starting { status = .running }
+            cleanupDialog.update(s.cleanupPrompt) { [weak self] prompt, confirm in
+                Task { await self?.answerCleanup(prompt, confirm: confirm) }
+            }
         case let .activity(entry):
             activity.append(entry)
             if activity.count > Self.maxActivity { activity.removeFirst(activity.count - Self.maxActivity) }
@@ -256,6 +260,25 @@ final class AppModel {
         captureNotes[camera] = ok ? (true, "Đã chụp lúc \(TimeText.short(Date()))")
             : (false, "Chụp không được: \(error ?? "không rõ lỗi")")
         if ok { backend.send(.refresh) }
+    }
+
+    /// Gửi câu trả lời của hộp thoại dọn dữ liệu cũ. Backend đang tắt thì hỏi lại khi nó chạy lại.
+    func answerCleanup(_ prompt: CleanupPrompt, confirm: Bool) async {
+        guard backend.isRunning else {
+            cleanupDialog.forget()
+            return
+        }
+        let id = UUID().uuidString
+        let (ok, error) = await withCheckedContinuation { (cont: CheckedContinuation<(Bool, String?), Never>) in
+            pending[id] = cont
+            backend.send(.cleanup(prompt: prompt.id, confirm: confirm, id: id))
+        }
+        guard !ok else { return }
+        if backend.isRunning {
+            if confirm { banner = "Không dọn được dữ liệu cũ: \(error ?? "không rõ lỗi")" }
+        } else {
+            cleanupDialog.forget()
+        }
     }
 
     /// Số liệu khi giám sát đang dừng (đọc trực tiếp data/ và state DB qua `status --json`).

@@ -439,29 +439,37 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     from ezviz_monitor.monitor.retention import cleanup
     from ezviz_monitor.store.events_log import EventsLog
 
+    from ezviz_monitor.app import open_state
+    from ezviz_monitor.monitor.daily_cleanup import due_days
     from ezviz_monitor.monitor.media_retention import cleanup_media
 
     config = load_config(project_dir())
-    now = SystemClock().now()
-    days = config.media_retention_days
+    clock = SystemClock()
+    now = clock.now()
+    state = open_state(clock)
+    try:
+        days = due_days(state, now.date(), config.media_retention_days)
+    finally:
+        state.close()
+    days_text = ", ".join(f"{d:%d/%m/%Y}" for d in days)
     if args.dry_run:
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days,
                          dry_run=True)
-        media = cleanup_media(config.data_dir, now.date(), days, dry_run=True)
+        media = cleanup_media(config.data_dir, days, dry_run=True)
         print(f"(thử) Sẽ bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
-        print(f"(thử) Ảnh và video ngày {media.day:%d/%m/%Y}: sẽ xoá {len(media.files)} file, "
+        print(f"(thử) Ảnh và video ngày {days_text}: sẽ xoá {len(media.files)} file, "
               f"{media.bytes / 1024**2:.1f} MB; bỏ qua {len(media.skipped)} file")
         for path in media.files[:20]:
             print(f"  - {path.relative_to(config.data_dir)}")
         return EXIT_OK
     if is_locked(lock_path()):
-        print("Tiến trình nền đang chạy và tự dọn dữ liệu mỗi ngày. Muốn dọn ngay: chạy stop, cleanup, rồi start.")
+        print("Đang giám sát; app hỏi bạn trước khi dọn mỗi ngày. Muốn dọn ngay bằng lệnh: thoát app rồi chạy cleanup.")
         return EXIT_LOCKED
     with ProcessLock(lock_path()):
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days)
-        media = cleanup_media(config.data_dir, now.date(), days)
+        media = cleanup_media(config.data_dir, days)
     print(f"✔ Đã bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
-    print(f"✔ Ảnh và video ngày {media.day:%d/%m/%Y}: đã xoá {len(media.files)} file")
+    print(f"✔ Ảnh và video ngày {days_text}: đã xoá {len(media.files)} file")
     return EXIT_OK
 
 

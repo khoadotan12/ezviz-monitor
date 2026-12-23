@@ -52,13 +52,16 @@ public enum BackendMessage: Equatable, Sendable {
 /// Lệnh gửi xuống backend: một object JSON trên một dòng.
 public enum BackendCommand: Sendable {
     case captureNow(camera: String, id: String)
+    /// Trả lời đề nghị dọn dữ liệu cũ: `confirm` = xoá, không thì giữ nguyên.
+    case cleanup(prompt: String, confirm: Bool, id: String)
     case refresh
     case shutdown
 
     public func line() -> Data {
-        var obj: [String: String]
+        var obj: [String: Any]
         switch self {
         case let .captureNow(camera, id): obj = ["cmd": "capture_now", "camera": camera, "id": id]
+        case let .cleanup(prompt, confirm, id): obj = ["cmd": "cleanup", "prompt": prompt, "confirm": confirm, "id": id]
         case .refresh: obj = ["cmd": "refresh"]
         case .shutdown: obj = ["cmd": "shutdown"]
         }

@@ -1,7 +1,7 @@
 # Thư mục dữ liệu đưa cho ChatGPT. Tương đối với thư mục dự án.
 data_dir = "data"
 retention_days = 30            # events.jsonl và clip
-media_retention_days = 4       # mỗi ngày một lần, xoá ảnh snapshots/ và video playback/ của đúng ngày N-4
+media_retention_days = 4       # mỗi ngày một lần, app hỏi rồi xoá ảnh snapshots/ và video playback/ của ngày N-4
 
 [schedule]
 open_start = "06:00"          # giờ mở cửa = khung đếm khách

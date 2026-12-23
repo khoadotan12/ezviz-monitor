@@ -100,7 +100,13 @@ Khi đang giám sát (kể cả khi đóng cửa sổ), app tự tải video gi�
 
 ### Dọn ảnh và video theo ngày
 
-Mỗi ngày một lần, app xoá ảnh trong `data/snapshots/` và video trong `data/playback/` của đúng ngày N-4 (đổi số ngày trong Settings → Chung), tính theo ngày trong tên file. Ví dụ ngày 22/12 xoá ngày 18/12; các ngày khác giữ nguyên. Lượt dọn chạy lần đầu app giám sát trong ngày, hoặc trong vòng một giờ sau 0 giờ nếu app đang chạy. Ngày nào app không chạy thì ngày N-4 tương ứng không được dọn; cần thì xoá tay trong Finder. Không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. `events.jsonl` và clip vẫn theo `retention_days` (30 ngày), nên dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`.
+Mỗi ngày một lần, app **hỏi** trước khi xoá ảnh trong `data/snapshots/` và video trong `data/playback/` của ngày N-4 (đổi số ngày trong Settings → Chung), tính theo ngày trong tên file. Ví dụ ngày 22/12 hỏi xoá ngày 18/12. Hộp thoại ghi rõ ngày, số ảnh, số video và dung lượng.
+
+- **Xoá**: xoá đúng những file đã liệt kê lúc hỏi. File xuất hiện sau đó để hôm sau hỏi lại.
+- **Huỷ** (hoặc phím Esc): không xoá gì. Hôm sau app hỏi lại ngày đó cùng với ngày N-4 mới. Phím Return không xoá.
+- Không trả lời thì không xoá gì; hộp thoại vẫn chờ và không cản Cmd+Q hay tắt máy.
+
+App hỏi lúc bắt đầu giám sát lần đầu trong ngày, hoặc trong vòng một giờ sau 0 giờ nếu app đang chạy. Dòng `events.jsonl` và clip quá `retention_days` (30 ngày) được hỏi trong cùng hộp thoại. Ngày nào app không chạy thì ngày N-4 tương ứng không được hỏi và giữ nguyên; cần thì xoá tay trong Finder. App không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. Dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`. Lệnh `cleanup` (chỉ chạy khi app đã thoát) xoá ngay, không hỏi. `ezviz-monitor run` không có hộp thoại nên không tự xoá.
 
 ### Ảnh định kỳ
 

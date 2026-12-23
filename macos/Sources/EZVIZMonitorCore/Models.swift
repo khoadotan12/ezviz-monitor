@@ -17,11 +17,12 @@ public struct MonitorState: Codable, Equatable, Sendable {
     public var monitoringPid: Int?
     public var mediaRetentionDays: Int?
     public var media: MediaCounts?
+    public var cleanupPrompt: CleanupPrompt?
 
     public var isBusinessHours: Bool { mode == "business_hours" }
 }
 
-/// Số file ảnh và video thẻ nhớ đang có, và số sẽ bị dọn vào ngày mai (của ngày `deleteDate`, YYYY-MM-DD).
+/// Số file ảnh và video thẻ nhớ đang có, và số app sẽ hỏi dọn vào ngày mai (của các ngày `deleteDays`, YYYY-MM-DD).
 public struct MediaCounts: Codable, Equatable, Sendable {
     public var snapshotsToday: Int
     public var snapshotsTotal: Int
@@ -31,10 +32,12 @@ public struct MediaCounts: Codable, Equatable, Sendable {
     public var playbackDeleteTomorrow: Int
     public var deleteDate: String
 
-    /// "19/12"
+    public var deleteDays: [String]?
+
+    /// "19/12", "19/12, 20/12"; nhiều hơn 2 ngày thì "17/12 … 20/12".
     public var deleteDay: String {
-        let p = deleteDate.split(separator: "-")
-        return p.count == 3 ? "\(p[2])/\(p[1])" : deleteDate
+        let days = (deleteDays ?? [deleteDate]).map(DayText.short)
+        return days.count > 2 ? "\(days[0]) … \(days[days.count - 1])" : days.joined(separator: ", ")
     }
 }
 

@@ -1,6 +1,6 @@
-"""Dọn ảnh và video thẻ nhớ đã tải theo ngày: hôm nay là N thì xoá đúng ngày N-4 (005 §4).
+"""Dọn ảnh và video thẻ nhớ đã tải theo ngày: hôm nay là N thì tới lượt ngày N-4 (005 §4).
 
-Các ngày khác, kể cả ngày cũ hơn N-4, giữ nguyên. App gọi mỗi ngày một lần (`App.media_cleanup`).
+Các ngày khác giữ nguyên. Hỏi người dùng rồi mới xoá: xem monitor/daily_cleanup.py.
 
 Chỉ đụng tới hai thư mục do app quản lý trong thư mục dữ liệu:
 - `snapshots/<camera>/<YYYY-MM-DD_HH-MM-SS>[_N].jpg`: ngày lấy từ tên file (giờ VN).
@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 log = logging.getLogger("ezviz_monitor.retention")
 
@@ -33,7 +33,8 @@ PLAYBACK_RE = re.compile(r"^[A-Za-z0-9_-]+?_(\d{8})_(\d{6})-(\d{6})(?:_(?:partia
 
 @dataclass
 class MediaCleanup:
-    day: date  # ngày bị dọn
+    days: list[date]  # ngày tới lượt dọn
+    days_found: list[date] = field(default_factory=list)  # ngày trong `days` có file để xoá
     files: list[Path] = field(default_factory=list)
     skipped: list[tuple[Path, str]] = field(default_factory=list)
     folders: list[Path] = field(default_factory=list)
@@ -67,10 +68,20 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
-def scan(data_dir: Path, today: date, days: int,
-         busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
-    """Liệt kê file của đúng ngày `today - days` (không xoá)."""
-    result = MediaCleanup(day=target_day(today, days))
+def days_with_files(data_dir: Path) -> set[date]:
+    """Các ngày còn ảnh hoặc video, kể cả file đang bận."""
+    found: set[date] = set()
+    for name in ROOTS:
+        for _current, dirs, files in os.walk(data_dir / name):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            found |= {d for d in (media_day(name, f) for f in files) if d is not None}
+    return found
+
+
+def scan(data_dir: Path, days: Iterable[date], busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
+    """Liệt kê file của đúng các ngày `days` (không xoá)."""
+    result = MediaCleanup(days=sorted(set(days)))
+    found: set[date] = set()
     wall = time.time()
     for name in ROOTS:
         root = data_dir / name
@@ -92,7 +103,7 @@ def scan(data_dir: Path, today: date, days: int,
                 if day is None:
                     result.skipped.append((path, "tên lạ"))
                     continue
-                if day != result.day:
+                if day not in result.days:
                     continue
                 try:
                     st = path.lstat()
@@ -106,13 +117,18 @@ def scan(data_dir: Path, today: date, days: int,
                     continue
                 result.files.append(path)
                 result.bytes += st.st_size
+                found.add(day)
     result.files.sort()
+    result.days_found = sorted(found)
     return result
 
 
-def cleanup_media(data_dir: Path, today: date, days: int, dry_run: bool = False,
-                  busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
-    result = scan(data_dir, today, days, busy)
+def cleanup_media(data_dir: Path, days: Iterable[date], dry_run: bool = False,
+                  busy: Callable[[Path], bool] | None = None, only: set[Path] | None = None) -> MediaCleanup:
+    """Xoá file của các ngày `days`; có `only` thì chỉ xoá file nằm trong danh sách đó."""
+    result = scan(data_dir, days, busy)
+    if only is not None:
+        result.files = [p for p in result.files if p in only]
     if dry_run:
         return result
     for path in result.files:
@@ -141,6 +157,7 @@ def cleanup_media(data_dir: Path, today: date, days: int, dry_run: bool = False,
             except OSError:
                 pass
     if result.files:
-        log.info("Dọn ảnh và video ngày %s: xoá %d file (%.1f MB)", result.day, len(result.files),
+        log.info("Dọn ảnh và video ngày %s: xoá %d file (%.1f MB)", ", ".join(map(str, result.days_found)),
+                 len(result.files),
                  result.bytes / 1024**2)
     return result

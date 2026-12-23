@@ -6,8 +6,9 @@ import json
 import os
 import sqlite3
 import threading
+from datetime import date
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS token (
@@ -169,6 +170,8 @@ class StateDB:
                 self.conn.execute(f"ALTER TABLE camera_state ADD COLUMN {column} TEXT")
         if "last_media_cleanup" not in {row[1] for row in self.conn.execute("PRAGMA table_info(meta)")}:
             self.conn.execute("ALTER TABLE meta ADD COLUMN last_media_cleanup TEXT")
+        if "media_cleanup_pending" not in {row[1] for row in self.conn.execute("PRAGMA table_info(meta)")}:
+            self.conn.execute("ALTER TABLE meta ADD COLUMN media_cleanup_pending TEXT")
         self.conn.execute("INSERT OR IGNORE INTO meta (id, first_run_date) VALUES (1, ?)", (today,))
 
     def close(self) -> None:
@@ -196,12 +199,23 @@ class StateDB:
 
     @property
     def last_media_cleanup(self) -> str | None:
-        """Ngày gần nhất đã dọn ảnh và video (mỗi ngày một lần)."""
+        """Ngày gần nhất đã hỏi và nhận trả lời về dọn dữ liệu cũ (mỗi ngày một lần)."""
         row = self._one("SELECT last_media_cleanup FROM meta WHERE id = 1")
         return row["last_media_cleanup"] if row else None
 
     def set_last_media_cleanup(self, day: str) -> None:
         self._exec("UPDATE meta SET last_media_cleanup = ? WHERE id = 1", (day,))
+
+    @property
+    def media_cleanup_pending(self) -> list[date]:
+        """Ngày đã hỏi dọn mà chưa xoá (người dùng huỷ hoặc chưa trả lời)."""
+        row = self._one("SELECT media_cleanup_pending FROM meta WHERE id = 1")
+        text = (row or {}).get("media_cleanup_pending") or ""
+        return sorted(date.fromisoformat(d) for d in text.split(",") if d)
+
+    def set_media_cleanup_pending(self, days: Iterable[date]) -> None:
+        self._exec("UPDATE meta SET media_cleanup_pending = ? WHERE id = 1",
+                   (",".join(d.isoformat() for d in sorted(set(days))),))
 
     # ------------------------------------------------------------ migrations
 

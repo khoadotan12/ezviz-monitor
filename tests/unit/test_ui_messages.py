@@ -12,7 +12,7 @@ CATALOG = ROOT / "macos" / "Sources" / "EZVIZMonitorCore" / "MessageCatalog.swif
 MODULES = [
     "app.py", "config.py", "lock.py", "migrations.py", "playback.py", "serve.py", "settings_io.py",
     "ezviz/client.py", "ezviz/errors.py", "store/media.py",
-    "monitor/alarms.py", "monitor/auto_playback.py", "monitor/daily.py", "monitor/health.py",
+    "monitor/alarms.py", "monitor/auto_playback.py", "monitor/daily.py", "monitor/daily_cleanup.py", "monitor/health.py",
     "monitor/media_retention.py", "monitor/retention.py", "monitor/scheduler.py", "monitor/snapshots.py",
     "notify/dispatcher.py", "notify/macos.py", "notify/telegram.py",
 ]

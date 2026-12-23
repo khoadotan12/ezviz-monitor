@@ -47,6 +47,8 @@ với môi trường `EZVIZ_MONITOR_PROJECT_DIR=<workspace>` và `PATH` có thê
 }
 ```
 
+`cleanup_prompt` (007): `null`, hoặc đề nghị dọn đang chờ trả lời: `{"id", "days": ["2026-12-20"], "snapshots", "playback", "bytes", "old_before", "old_lines", "old_files"}`.
+
 `mode`: `business_hours` hoặc `after_hours`. Thời gian theo ISO 8601 có múi giờ, `null` nếu chưa có. Ảnh là đường dẫn tương đối với `data_dir`.
 
 ## App → backend
@@ -54,6 +56,7 @@ với môi trường `EZVIZ_MONITOR_PROJECT_DIR=<workspace>` và `PATH` có thê
 | `cmd` | Tham số | Kết quả `data` |
 |-------|---------|----------------|
 | `capture_now` | `camera` | `{"image": "snapshots/…jpg"}` |
+| `cleanup` | `prompt` (id trong `state.cleanup_prompt`), `confirm` (bool) | `{"deleted": 118}`; `confirm: false` thì không xoá, hôm sau hỏi lại; id đã cũ thì báo lỗi, không xoá |
 | `refresh` | — | gửi ngay một `state` |
 | `shutdown` | — | dừng êm, gửi `stopped`, thoát mã 0 |
 

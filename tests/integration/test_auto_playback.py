@@ -299,32 +299,6 @@ def test_window_from_three_days_ago_is_not_expired(make_app, project: Path, cloc
     assert app.state.playback_job("2026-12-12", "C6N", "06:00")["status"] != "expired"
 
 
-def test_media_cleanup_runs_once_a_day(make_app, project: Path, clock, sd: FakeSd) -> None:
-    import os
-    import time
-
-    def snap(app, day: str) -> Path:
-        path = app.config.data_dir / f"snapshots/C6N/{day}_08-00-00.jpg"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"x")
-        os.utime(path, (time.time() - 3600,) * 2)
-        return path
-
-    enable(project)
-    at(clock, "00:30:00")  # 2026-12-15
-    app = make_app(playback_runner=sd)
-    first, keep = snap(app, "2026-12-11"), snap(app, "2026-12-12")
-    app.media_cleanup()
-    assert not first.exists() and keep.exists()
-    again = snap(app, "2026-12-11")
-    at(clock, "23:59:00")
-    app.media_cleanup()  # cùng ngày: không dọn lần hai
-    assert again.exists() and keep.exists()
-    at(clock, "00:10:00", day="2026-12-16")
-    app.media_cleanup()  # sang ngày mới: chỉ xoá ngày 12/12
-    assert not keep.exists() and again.exists()
-
-
 def test_status_for_dashboard(make_app, project: Path, clock, sd: FakeSd) -> None:
     from ezviz_monitor.status_info import build_state
 

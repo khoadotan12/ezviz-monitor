@@ -20,9 +20,8 @@ from ezviz_monitor.monitor.auto_playback import AutoPlayback, SdRunner
 from ezviz_monitor.monitor.clips import ClipRecorder, ClipService
 from ezviz_monitor.monitor.daily import DailyJob
 from ezviz_monitor.monitor.health import HealthService
-from ezviz_monitor.monitor.media_retention import cleanup_media
+from ezviz_monitor.monitor.daily_cleanup import DailyCleanup
 from ezviz_monitor.monitor.modes import Modes
-from ezviz_monitor.monitor.retention import cleanup
 from ezviz_monitor.monitor.scheduler import Scheduler
 from ezviz_monitor.monitor.snapshots import TICK_SECONDS as SNAPSHOT_TICK_SECONDS
 from ezviz_monitor.monitor.snapshots import SnapshotService
@@ -39,7 +38,6 @@ log = logging.getLogger(__name__)
 OUTBOX_FLUSH_SECONDS = 30
 GROUP_FLUSH_SECONDS = 5
 IMAGE_RETRY_SECONDS = 600
-CLEANUP_SECONDS = 24 * 3600
 DAILY_JOB_SECONDS = 60
 DISK_CHECK_SECONDS = 600
 MEDIA_CLEANUP_SECONDS = 3600
@@ -64,16 +62,7 @@ class App:
     clips: ClipService
     daily: DailyJob
     auto_playback: AutoPlayback
-
-    def media_cleanup(self) -> None:
-        """Mỗi ngày một lần: xoá ảnh và video của ngày N-4; bỏ qua thư mục đang có lượt tải (005 §4)."""
-        today = self.clock.now().date()
-        if self.state.last_media_cleanup == date_str(today):
-            return
-        busy = self.auto_playback.busy_folders()
-        cleanup_media(self.config.data_dir, today, self.config.media_retention_days,
-                      busy=lambda folder: folder in busy)
-        self.state.set_last_media_cleanup(date_str(today))
+    cleaner: DailyCleanup
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -122,7 +111,8 @@ def build_app(
     auto = AutoPlayback(config, state, clock, dispatcher, playback_runner or SdRunner(client, config.disk.min_free_gb),
                         executor=playback_executor)
     return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
-               scheduler, snapshots, clips, daily, auto)
+               scheduler, snapshots, clips, daily, auto,
+               DailyCleanup(config, state, events, clock, busy=lambda folder: folder in auto.busy_folders()))
 
 
 class SilentNotifier:
@@ -164,8 +154,6 @@ def register_jobs(app: App) -> None:
     s.add_job("check_online", sched.status_poll_seconds, app.health.check_online)
     s.add_job("flush_groups", GROUP_FLUSH_SECONDS, app.grouper.flush)
     s.add_job("retry_images", IMAGE_RETRY_SECONDS, app.alarms.retry_images, run_immediately=False)
-    s.add_job("cleanup", CLEANUP_SECONDS, lambda: cleanup(app.events, app.config.data_dir, app.clock.now(),
-                                                          app.config.retention_days))
     s.add_job("snapshots", SNAPSHOT_TICK_SECONDS, app.snapshots.tick)
     # Thẻ nhớ: lúc khởi động và mỗi `sd_check_hours`; ổ đĩa Mac: mỗi 10 phút, tối đa 1 tin/ngày (T089–T091).
     s.add_job("check_sd", sched.sd_check_hours * 3600, app.health.check_sd)
@@ -178,6 +166,6 @@ def register_jobs(app: App) -> None:
     app.auto_playback.start()
     s.add_job("auto_playback", AUTO_PLAYBACK_TICK_SECONDS, app.auto_playback.tick)
     s.on_wake(app.auto_playback.on_wake)
-    # Dọn ảnh và video ngày N-4 mỗi ngày một lần; job chạy mỗi giờ chỉ để biết đã sang ngày mới chưa.
-    s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.media_cleanup)
-    s.on_wake(app.media_cleanup)
+    # Dữ liệu cũ: mỗi ngày hỏi một lần, app đồng ý mới xoá (007). Job mỗi giờ chỉ để biết đã sang ngày mới chưa.
+    s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.cleaner.check)
+    s.on_wake(app.cleaner.check)
