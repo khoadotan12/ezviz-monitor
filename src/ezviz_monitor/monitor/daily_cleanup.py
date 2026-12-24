@@ -1,9 +1,10 @@
-"""Dọn dữ liệu cũ mỗi ngày một lần, chỉ khi người dùng đồng ý trong app (007).
+"""Dọn dữ liệu cũ mỗi ngày một lần, chỉ khi người dùng đồng ý trong app (007, 008).
 
 `check()` tìm dữ liệu tới lượt dọn và lập một đề nghị (`prompt`); app hiện hộp thoại rồi gọi `answer()`:
 - Đồng ý: xoá đúng những file đã liệt kê lúc hỏi. File xuất hiện sau đó để lượt sau.
-- Huỷ: không xoá gì; ngày bị hoãn được nhớ trong state DB, hôm sau hỏi lại cùng ngày N-4 mới.
-Không ai trả lời thì đề nghị vẫn chờ; qua ngày mới, đề nghị mới gồm cả các ngày đang chờ.
+- Huỷ: không xoá gì; hôm sau hỏi lại.
+Mỗi lần hỏi gồm mọi ngày còn file từ N-4 trở về trước: ngày bị hoãn, ngày app không chạy, ngày cũ vừa tải lại.
+Không ai trả lời thì đề nghị vẫn chờ; qua ngày mới thì được thay bằng đề nghị mới.
 """
 
 from __future__ import annotations
@@ -57,10 +58,10 @@ class CleanupPrompt:
         }
 
 
-def due_days(state: StateDB, today: date, retention_days: int) -> list[date]:
-    """Ngày N-4 và các ngày bị hoãn trước đó. Ngày hoãn mới hơn N-4 (vừa tăng số ngày giữ) thì chưa tới lượt."""
+def due_days(data_dir: Path, today: date, retention_days: int) -> list[date]:
+    """Mọi ngày còn ảnh hoặc video từ N-4 trở về trước."""
     target = target_day(today, retention_days)
-    return sorted({target} | {d for d in state.media_cleanup_pending if d <= target})
+    return sorted(d for d in days_with_files(data_dir) if d <= target)
 
 
 class DailyCleanup:
@@ -83,7 +84,7 @@ class DailyCleanup:
         if self.prompt and self.prompt.asked_at.date() == today:
             return
         data = self.config.data_dir
-        media = cleanup_media(data, due_days(self.state, today, self.config.media_retention_days), dry_run=True,
+        media = cleanup_media(data, due_days(data, today, self.config.media_retention_days), dry_run=True,
                               busy=self.busy)
         old = cleanup(self.events, data, now, self.config.retention_days, dry_run=True)
         listed = set(media.files)
@@ -93,7 +94,6 @@ class DailyCleanup:
             self.state.set_last_media_cleanup(date_str(today))
             return
         days = media.days_found
-        self.state.set_media_cleanup_pending(set(self.state.media_cleanup_pending) | set(days))
         snapshots = sum(1 for p in media.files if p.relative_to(data).parts[0] == "snapshots")
         self.prompt = CleanupPrompt(now, days, media.files, snapshots, len(media.files) - snapshots, media.bytes, old,
                                     old_files)
@@ -113,7 +113,4 @@ class DailyCleanup:
         data = self.config.data_dir
         media = cleanup_media(data, prompt.days, busy=self.busy, only=set(prompt.files))
         old = cleanup(self.events, data, prompt.asked_at, self.config.retention_days)
-        # Ngày còn file (đang tải, mới tải thêm, xoá lỗi) vẫn chờ để hôm sau hỏi lại.
-        left = days_with_files(data)
-        self.state.set_media_cleanup_pending({d for d in self.state.media_cleanup_pending if d in left})
         return {"deleted": len(media.files) + len(old.files)}

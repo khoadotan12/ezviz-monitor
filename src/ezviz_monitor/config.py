@@ -17,7 +17,7 @@ from ezviz_monitor.logging_setup import register_secret
 
 DEFAULT_API_BASE = "https://open.ezvizlife.com"
 DEFAULT_OPEN_END = "13:30"
-DEFAULT_MEDIA_RETENTION_DAYS = 4  # hôm nay N: xoá ảnh và video của ngày N-4
+DEFAULT_MEDIA_RETENTION_DAYS = 4  # hôm nay N: hỏi xoá ảnh và video từ ngày N-4 trở về trước
 MIN_SNAPSHOT_SECONDS = 30
 CAMERA_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 

@@ -1,6 +1,6 @@
-"""Dọn ảnh và video thẻ nhớ đã tải theo ngày: hôm nay là N thì tới lượt ngày N-4 (005 §4).
+"""Dọn ảnh và video thẻ nhớ đã tải theo ngày: hôm nay là N thì tới lượt ngày N-4 trở về trước (005 §4, 008).
 
-Các ngày khác giữ nguyên. Hỏi người dùng rồi mới xoá: xem monitor/daily_cleanup.py.
+Các ngày mới hơn giữ nguyên. Hỏi người dùng rồi mới xoá: xem monitor/daily_cleanup.py.
 
 Chỉ đụng tới hai thư mục do app quản lý trong thư mục dữ liệu:
 - `snapshots/<camera>/<YYYY-MM-DD_HH-MM-SS>[_N].jpg`: ngày lấy từ tên file (giờ VN).
@@ -42,7 +42,7 @@ class MediaCleanup:
 
 
 def target_day(today: date, days: int) -> date:
-    """Ngày bị dọn khi hôm nay là `today`."""
+    """Ngày mới nhất tới lượt dọn khi hôm nay là `today`; ngày cũ hơn cũng tới lượt."""
     return today - timedelta(days=days)
 
 

@@ -101,9 +101,9 @@ private struct GeneralTab: View {
                 Text(L("Đường dẫn tương đối tính từ thư mục dự án. Thư mục dữ liệu không được chứa .env. Đổi thư mục không di chuyển dữ liệu cũ.", "Relative paths start at the project folder. The data folder must not contain .env. Changing the folder does not move existing data."))
                     .font(.caption).foregroundStyle(.secondary)
                 Stepper(L("Lưu events.jsonl và clip \(retention) ngày", "Keep events.jsonl and clips for \(plural(retention, "day"))"), value: $retention, in: 1...365)
-                Stepper(L("Mỗi ngày hỏi xoá ảnh và video của \(mediaDays) ngày trước",
-                          "Each day, ask to delete photos and videos from \(plural(mediaDays, "day")) ago"), value: $mediaDays, in: 1...365)
-                Text(L("Ví dụ chọn 4 thì ngày 22/12 app hỏi xoá ảnh trong snapshots/ và video trong playback/ của ngày 18/12. Bấm Huỷ thì giữ nguyên và hôm sau hỏi lại; các ngày khác không bị đụng tới. Không đụng tới file đang tải, file lạ hay thư mục khác.", "For example, with 4 the app asks on 22/12 to delete the photos in snapshots/ and videos in playback/ of 18/12. If you cancel, they are kept and the app asks again the next day; other days are not touched. It never touches files being downloaded, unknown files or other folders."))
+                Stepper(L("Mỗi ngày hỏi xoá ảnh và video từ \(mediaDays) ngày trước trở về trước",
+                          "Each day, ask to delete photos and videos from \(plural(mediaDays, "day")) ago or earlier"), value: $mediaDays, in: 1...365)
+                Text(L("Ví dụ chọn 4 thì ngày 22/12 app hỏi xoá ảnh trong snapshots/ và video trong playback/ của ngày 18/12 và mọi ngày cũ hơn. Bấm Huỷ thì giữ nguyên và hôm sau hỏi lại; các ngày mới hơn không bị đụng tới. Không đụng tới file đang tải, file lạ hay thư mục khác.", "For example, with 4 the app asks on 22/12 to delete the photos in snapshots/ and videos in playback/ of 18/12 and every earlier day. If you cancel, they are kept and the app asks again the next day; newer days are not touched. It never touches files being downloaded, unknown files or other folders."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Khởi động", "Startup")) {

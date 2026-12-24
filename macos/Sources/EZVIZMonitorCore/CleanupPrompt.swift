@@ -30,7 +30,7 @@ public struct CleanupPrompt: Codable, Equatable, Sendable {
     public var message: String {
         var parts: [String] = []
         if !days.isEmpty {
-            let list = days.map(DayText.short).joined(separator: ", ")
+            let list = DayText.list(days)
             parts.append(L("Ảnh và video ngày \(list): \(snapshots) ảnh, \(playback) video (\(ByteText.string(bytes))).",
                            "Photos and videos of \(list): \(plural(snapshots, "photo")), \(plural(playback, "video")) (\(ByteText.string(bytes)))."))
         }
@@ -50,5 +50,13 @@ public enum DayText {
     public static func short(_ day: String) -> String {
         let p = day.split(separator: "-")
         return p.count == 3 ? "\(p[2])/\(p[1])" : day
+    }
+
+    /// Tối đa 5 ngày thì liệt kê hết; nhiều hơn thì ghi ngày đầu, ngày cuối và số ngày.
+    public static func list(_ days: [String]) -> String {
+        guard days.count > 5, let first = days.first, let last = days.last else {
+            return days.map(short).joined(separator: ", ")
+        }
+        return "\(short(first)) – \(short(last)) (\(L("\(days.count) ngày", plural(days.count, "day"))))"
     }
 }

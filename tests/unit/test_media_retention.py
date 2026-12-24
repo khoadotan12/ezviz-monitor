@@ -117,12 +117,13 @@ def test_media_counts_match_what_tomorrow_deletes(tmp_path: Path) -> None:
     touch(data / "playback/C6N/2026-12-19/C6N_20261219_060000-060500.mp4")
     touch(data / "playback/C6N/2026-12-19/C6N_20261219_060500-060600_partial.mp4")
     touch(data / "playback/C6N/2026-12-19/.download-x/C6N_20261219_070000-070500.mp4")
+    touch(data / "snapshots/C6N/2026-12-10_08-00-00.jpg")
     counts = media_counts(data, TODAY, 4)
     assert counts == {
-        "delete_date": "2026-12-19", "delete_days": ["2026-12-19"],
-        "snapshots_today": 1, "snapshots_total": 3, "snapshots_delete_tomorrow": 1,
+        "delete_date": "2026-12-19", "delete_days": ["2026-12-10", "2026-12-19"],
+        "snapshots_today": 1, "snapshots_total": 4, "snapshots_delete_tomorrow": 2,
         "playback_today": 1, "playback_total": 3, "playback_delete_tomorrow": 2,
     }
-    gone = cleanup_media(data, [date(2026, 12, 19)], dry_run=True).files
+    gone = cleanup_media(data, [date(2026, 12, 10), date(2026, 12, 19)], dry_run=True).files
     assert len(gone) == counts["snapshots_delete_tomorrow"] + counts["playback_delete_tomorrow"]
     assert media_counts(tmp_path / "missing", TODAY, 4)["snapshots_total"] == 0

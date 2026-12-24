@@ -20,6 +20,14 @@ final class CleanupPromptTests: XCTestCase {
         XCTAssertFalse(en.contains("Photos and videos"))
     }
 
+    func testManyDaysAreShortened() {
+        let days = (10...16).map { "2026-12-\($0)" }
+        XCTAssertEqual(DayText.list(Array(days.prefix(5))), "10/12, 11/12, 12/12, 13/12, 14/12")
+        XCTAssertEqual(DayText.list(days), "10/12 – 16/12 (7 ngày)")
+        LanguageStore.shared.current = .en
+        XCTAssertEqual(DayText.list(days), "10/12 – 16/12 (7 days)")
+    }
+
     func testAnswerCommandCarriesTheShownPrompt() throws {
         let line = BackendCommand.cleanup(prompt: "a|b", confirm: false, id: "9").line()
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])

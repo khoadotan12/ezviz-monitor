@@ -439,25 +439,19 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     from ezviz_monitor.monitor.retention import cleanup
     from ezviz_monitor.store.events_log import EventsLog
 
-    from ezviz_monitor.app import open_state
     from ezviz_monitor.monitor.daily_cleanup import due_days
-    from ezviz_monitor.monitor.media_retention import cleanup_media
+    from ezviz_monitor.monitor.media_retention import cleanup_media, target_day
 
     config = load_config(project_dir())
-    clock = SystemClock()
-    now = clock.now()
-    state = open_state(clock)
-    try:
-        days = due_days(state, now.date(), config.media_retention_days)
-    finally:
-        state.close()
-    days_text = ", ".join(f"{d:%d/%m/%Y}" for d in days)
+    now = SystemClock().now()
+    days = due_days(config.data_dir, now.date(), config.media_retention_days)
+    upto = f"từ ngày {target_day(now.date(), config.media_retention_days):%d/%m/%Y} trở về trước"
     if args.dry_run:
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days,
                          dry_run=True)
         media = cleanup_media(config.data_dir, days, dry_run=True)
         print(f"(thử) Sẽ bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
-        print(f"(thử) Ảnh và video ngày {days_text}: sẽ xoá {len(media.files)} file, "
+        print(f"(thử) Ảnh và video {upto}: sẽ xoá {len(media.files)} file, "
               f"{media.bytes / 1024**2:.1f} MB; bỏ qua {len(media.skipped)} file")
         for path in media.files[:20]:
             print(f"  - {path.relative_to(config.data_dir)}")
@@ -469,7 +463,7 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
         result = cleanup(EventsLog(config.data_dir / "events.jsonl"), config.data_dir, now, config.retention_days)
         media = cleanup_media(config.data_dir, days)
     print(f"✔ Đã bỏ {result.lines_removed} dòng và xoá {len(result.files)} file trước ngày {result.cutoff}")
-    print(f"✔ Ảnh và video ngày {days_text}: đã xoá {len(media.files)} file")
+    print(f"✔ Ảnh và video {upto}: đã xoá {len(media.files)} file")
     return EXIT_OK
 
 

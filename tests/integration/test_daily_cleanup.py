@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -44,16 +44,36 @@ def test_nothing_is_deleted_until_confirmed(make_app, clock) -> None:
     late = snap(data, "2026-12-11", "09")  # xuất hiện sau khi hỏi: không xoá khi chưa được liệt kê
     assert app.cleaner.answer(p.id, True) == {"deleted": 2}
     assert not old.exists() and not clip.exists() and keep.exists() and late.exists()
-    assert app.state.media_cleanup_pending == [date(2026, 12, 11)]  # còn file nên hôm sau hỏi lại
     app.cleaner.check()
     assert app.cleaner.prompt is None  # mỗi ngày hỏi một lần
+    at(clock, "00:30:00", day="2026-12-16")
+    app.cleaner.check()
+    assert app.cleaner.prompt.payload()["days"] == ["2026-12-11", "2026-12-12"]  # còn file nên hôm sau hỏi lại
+
+
+def test_every_older_day_is_asked_and_deleted_together(make_app, clock) -> None:
+    """008: ngày app không chạy và ngày cũ vừa tải lại cũng được hỏi cùng ngày N-4."""
+    at(clock, "00:30:00", day="2026-12-24")
+    app = make_app()
+    data = app.config.data_dir
+    old = [snap(data, "2026-12-01"), video(data, "2026-12-19"), video(data, "2026-12-20")]
+    keep = [video(data, "2026-12-21"), snap(data, "2026-12-23")]
+    app.cleaner.check()
+    p = app.cleaner.prompt
+    assert p.payload()["days"] == ["2026-12-01", "2026-12-19", "2026-12-20"]
+    assert app.cleaner.answer(p.id, True) == {"deleted": 3}
+    assert not any(f.exists() for f in old) and all(f.exists() for f in keep)
+    again = video(data, "2026-12-19")  # tải lại sau khi đã xoá
+    at(clock, "00:30:00", day="2026-12-25")
+    app.cleaner.check()
+    assert app.cleaner.prompt.payload()["days"] == ["2026-12-19", "2026-12-21"] and again.exists()
 
 
 def test_cancel_keeps_everything_and_asks_again_next_day(make_app, clock) -> None:
     at(clock, "00:30:00", day="2026-12-15")
     app = make_app()
     data = app.config.data_dir
-    first, second, never = snap(data, "2026-12-11"), snap(data, "2026-12-12"), snap(data, "2026-12-09")
+    first, second = snap(data, "2026-12-11"), snap(data, "2026-12-12")
     app.cleaner.check()
     app.cleaner.answer(app.cleaner.prompt.id, False)
     app = make_app()  # khởi động lại trong ngày: không hỏi lại
@@ -66,8 +86,6 @@ def test_cancel_keeps_everything_and_asks_again_next_day(make_app, clock) -> Non
     assert p.payload()["days"] == ["2026-12-11", "2026-12-12"]  # ngày bị hoãn và ngày N-4 mới
     app.cleaner.answer(p.id, True)
     assert not first.exists() and not second.exists()
-    assert never.exists()  # ngày chưa từng hỏi vẫn giữ nguyên
-    assert app.state.media_cleanup_pending == []
 
 
 def test_unanswered_prompt_rolls_over(make_app, clock) -> None:

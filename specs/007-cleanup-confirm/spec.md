@@ -17,7 +17,7 @@
 
 - **FR-701**: Backend không tự xoá dữ liệu trong lúc giám sát. Nó gửi `cleanup_prompt` trong `state` và chỉ xoá khi nhận lệnh `cleanup` với `confirm: true` và đúng id đang chờ.
 - **FR-702**: Dòng `events.jsonl` và clip quá `retention_days` nằm trong cùng hộp thoại.
-- **FR-703**: Ngày bị hoãn được nhớ trong state DB. Ngày chưa từng được hỏi (app không chạy hôm đó) vẫn giữ nguyên như 005.
+- **FR-703**: Ngày bị hoãn được hỏi lại hôm sau. *(Từ 008: mỗi lần hỏi gồm mọi ngày còn file từ N-4 trở về trước, xem specs/008-cleanup-older-days/.)*
 - **FR-704**: Return không xoá; Esc là Huỷ. Hộp thoại không cản Cmd+Q, đăng xuất, tắt máy.
 - **FR-705**: Ô ở Tổng quan ghi "Ngày mai hỏi xoá", gồm cả ngày bị hoãn.
 

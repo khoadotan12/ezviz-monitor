@@ -8,7 +8,7 @@ import os
 import time as _time
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from ezviz_monitor.clock import Clock, date_str, iso, parse_iso
 from ezviz_monitor.config import Config
@@ -62,13 +62,13 @@ def today_counts(data_dir: Path, day: str) -> dict[str, int]:
     }
 
 
-def media_counts(data_dir: Path, today: date, retention_days: int, pending: Iterable[date] = ()) -> dict[str, Any]:
-    """Số file ảnh và video thẻ nhớ: hôm nay, tổng, và của các ngày app sẽ hỏi dọn vào ngày mai (007)."""
+def media_counts(data_dir: Path, today: date, retention_days: int) -> dict[str, Any]:
+    """Số file ảnh và video thẻ nhớ: hôm nay, tổng, và của các ngày app sẽ hỏi dọn vào ngày mai (007, 008)."""
     from ezviz_monitor.monitor.media_retention import media_day, target_day
 
     doomed = target_day(today + timedelta(days=1), retention_days)
-    asked = {doomed} | {d for d in pending if d <= doomed}
-    out: dict[str, Any] = {"delete_date": date_str(doomed), "delete_days": [date_str(d) for d in sorted(asked)]}
+    asked = {doomed}
+    out: dict[str, Any] = {"delete_date": date_str(doomed)}
     for root in ("snapshots", "playback"):
         days = []
         for _current, dirs, files in os.walk(data_dir / root):
@@ -76,7 +76,9 @@ def media_counts(data_dir: Path, today: date, retention_days: int, pending: Iter
             days += [d for d in (media_day(root, name) for name in files) if d is not None]
         out[f"{root}_today"] = days.count(today)
         out[f"{root}_total"] = len(days)
-        out[f"{root}_delete_tomorrow"] = sum(1 for d in days if d in asked)
+        out[f"{root}_delete_tomorrow"] = sum(1 for d in days if d <= doomed)
+        asked |= {d for d in days if d <= doomed}
+    out["delete_days"] = [date_str(d) for d in sorted(asked)]
     return out
 
 
@@ -200,8 +202,7 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "last_sync_at": last_sync,
         "next_capture_at": _iso_or_none(next_any),
         "today": {"date": date_str(now), **today_counts(config.data_dir, date_str(now))},
-        "media": media_counts(config.data_dir, now.date(), config.media_retention_days,
-                              state.media_cleanup_pending if state else ()),
+        "media": media_counts(config.data_dir, now.date(), config.media_retention_days),
         "cleanup_prompt": cleanup.payload() if cleanup else None,
         "storage_bytes": storage_bytes(config.data_dir) if config.data_dir.exists() else 0,
         "data_dir": str(config.data_dir),
