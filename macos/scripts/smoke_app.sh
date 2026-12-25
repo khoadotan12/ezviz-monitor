@@ -2,6 +2,7 @@
 # Smoke test cho bản .app đã đóng gói, với dữ liệu tách biệt (005 §6).
 # Không đụng workspace, state, log hay UserDefaults thật: dùng thư mục tạm.
 #   macos/scripts/smoke_app.sh [đường dẫn .app]
+#   EZVIZ_SMOKE_EMPTY=1: không tạo ảnh và video mẫu, để xem các màn hình lúc trống.
 set -euo pipefail
 APP="${1:-$(cd "$(dirname "$0")/../.." && pwd)/build/EZVIZ Monitor.app}"
 BIN="$APP/Contents/MacOS/EZVIZMonitor"
@@ -27,8 +28,10 @@ serial = "SMOKEH3C"
 TOML
 printf '{"id":"smoke-1","type":"scheduled","date":"%s"}\n' "$TODAY" > "$WS/data/events.jsonl"
 
-mkdir -p "$WS/data/playback/C6N/$TODAY"
-touch "$WS/data/snapshots/C6N/${TODAY}_06-00-00.jpg" "$WS/data/playback/C6N/$TODAY/C6N_${TODAY//-/}_060000-060500.mp4"
+if [ "${EZVIZ_SMOKE_EMPTY:-0}" != 1 ]; then
+  mkdir -p "$WS/data/playback/C6N/$TODAY"
+  touch "$WS/data/snapshots/C6N/${TODAY}_06-00-00.jpg" "$WS/data/playback/C6N/$TODAY/C6N_${TODAY//-/}_060000-060500.mp4"
+fi
 
 echo "Thư mục smoke: $ROOT"
 env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy -u ALL_PROXY -u all_proxy \

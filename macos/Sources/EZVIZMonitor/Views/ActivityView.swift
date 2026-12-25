@@ -38,6 +38,7 @@ struct ActivityView: View {
             if rows.isEmpty {
                 ContentUnavailableView(L("Chưa có hoạt động", "No activity yet"), systemImage: "list.bullet.rectangle",
                                        description: Text(L("Hoạt động của phiên giám sát sẽ hiện ở đây.", "Activity of this monitoring session appears here.")))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Table(rows) {
                     TableColumn(L("Giờ", "Time")) { e in

@@ -232,6 +232,7 @@ struct PlaybackView: View {
             if files.isEmpty {
                 ContentUnavailableView(L("Chưa có video", "No videos yet"), systemImage: "film",
                     description: Text(L("Chọn ngày và khoảng giờ còn lưu trên thẻ nhớ của camera.", "Choose a day and time range that is still on the camera's SD card.")))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(files) { file in
                     HStack(spacing: 12) {

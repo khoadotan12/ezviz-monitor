@@ -53,6 +53,8 @@ struct ContentView: View {
                     }
                 }
             }
+            // Màn nào không cao hết cửa sổ (không có dữ liệu) thì vẫn nằm sát trên, không bị canh giữa.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             // Thanh tiêu đề trong suốt: cắt ở mép trên để nội dung không cuộn chui dưới chữ.
             .clipped()
             .navigationTitle(model.section?.title ?? "EZVIZ Monitor")

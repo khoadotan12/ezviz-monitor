@@ -63,6 +63,7 @@ struct GalleryView: View {
         if items.isEmpty && !loading {
             ContentUnavailableView(L("Không có ảnh", "No photos"), systemImage: "photo.on.rectangle",
                                    description: Text(L("Không có ảnh nào khớp ngày, camera và khung giờ đã chọn.", "No photos match the chosen date, camera and time range.")))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 // LazyVGrid chỉ tạo ô (và ảnh thu nhỏ) khi ô sắp hiện ra.
