@@ -5,6 +5,9 @@ config.toml
 # Dữ liệu camera
 data/
 
+# Báo cáo phân tích của quán (chỉ giữ trên máy)
+/report/
+
 # Python
 .venv/
 __pycache__/
