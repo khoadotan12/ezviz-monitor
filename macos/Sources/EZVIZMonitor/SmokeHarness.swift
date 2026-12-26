@@ -62,6 +62,15 @@ enum SmokeHarness {
             }
             try? await Task.sleep(for: .seconds(0.5))
             record("closed-day", model)
+            // Bảng "Đặt lịch nghỉ" (011): mở, chụp, đóng; không gửi lệnh nào.
+            model.planningClosedDays = true
+            for _ in 0..<40 where mainWindow()?.attachedSheet == nil { try? await Task.sleep(for: .seconds(0.1)) }
+            try? await Task.sleep(for: .seconds(0.5))
+            let sheet = mainWindow()?.attachedSheet
+            if let sheet { capture(sheet, "closed-days-sheet") }
+            model.planningClosedDays = false
+            for _ in 0..<40 where mainWindow()?.attachedSheet != nil { try? await Task.sleep(for: .seconds(0.1)) }
+            steps.append(["name": "closed-days-sheet", "opened": sheet != nil, "sheet_left": mainWindow()?.attachedSheet != nil])
             await englishTour(model)
             await cleanupDialog(model)
             await model.stop()

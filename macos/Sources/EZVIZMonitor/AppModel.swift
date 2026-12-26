@@ -36,6 +36,8 @@ final class AppModel {
     var captureInFlight: Set<String> = []
     /// Đang gửi thay đổi ngày nghỉ.
     var closedBusy = false
+    /// Đang mở bảng "Đặt lịch nghỉ" ở Tổng quan.
+    var planningClosedDays = false
     /// Kết quả Chụp ngay gần nhất của từng camera, hiện ngay trên thẻ camera.
     var captureNotes: [String: (ok: Bool, text: String)] = [:]
     var workspace: URL?

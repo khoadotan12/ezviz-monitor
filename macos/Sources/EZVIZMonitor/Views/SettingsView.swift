@@ -236,6 +236,30 @@ private struct ScheduleTab: View {
     }
 }
 
+/// Bảng chọn ngày nghỉ mở từ Tổng quan; cùng nội dung với mục Ngày nghỉ trong tab Lịch chụp.
+struct ClosedDaysSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form { ClosedDaysSection() }
+                .formStyle(.grouped)
+            Divider()
+            HStack {
+                if model.status != .running {
+                    Text(L("Chờ giám sát chạy xong mới đổi được ngày nghỉ.", "You can change closed days once monitoring is running."))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L("Xong", "Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 520, height: 420)
+    }
+}
+
 /// Lịch nghỉ (010): thêm hoặc bỏ là có hiệu lực ngay, không cần bấm Lưu.
 private struct ClosedDaysSection: View {
     @Environment(AppModel.self) private var model

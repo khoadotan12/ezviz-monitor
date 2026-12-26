@@ -44,6 +44,7 @@ private struct StatusHeader: View {
     @State private var confirmClosed = false
 
     var body: some View {
+        @Bindable var model = model
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 OpeningBadge().font(.title3.weight(.semibold))
@@ -70,13 +71,18 @@ private struct StatusHeader: View {
             }
             Spacer()
             if model.state != nil {
-                Button {
-                    if closed { Task { await model.setClosedToday(false) } } else { confirmClosed = true }
-                } label: {
-                    Label(closed ? L("Mở cửa lại", "Reopen today") : L("Hôm nay nghỉ", "Closed today"),
-                          systemImage: closed ? "storefront" : "calendar.badge.minus")
+                VStack(alignment: .trailing, spacing: 8) {
+                    Button {
+                        if closed { Task { await model.setClosedToday(false) } } else { confirmClosed = true }
+                    } label: {
+                        Label(closed ? L("Mở cửa lại", "Reopen today") : L("Hôm nay nghỉ", "Closed today"),
+                              systemImage: closed ? "storefront" : "calendar.badge.minus")
+                    }
+                    .disabled(model.status != .running || model.closedBusy)
+                    Button { model.planningClosedDays = true } label: {
+                        Label(L("Đặt lịch nghỉ…", "Plan closed days…"), systemImage: "calendar")
+                    }
                 }
-                .disabled(model.status != .running || model.closedBusy)
             }
         }
         .confirmationDialog(L("Hôm nay quán nghỉ?", "Closed today?"), isPresented: $confirmClosed) {
@@ -85,6 +91,7 @@ private struct StatusHeader: View {
         } message: {
             Text(model.closedTodayWarning)
         }
+        .sheet(isPresented: $model.planningClosedDays) { ClosedDaysSheet() }
         .padding(16)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
