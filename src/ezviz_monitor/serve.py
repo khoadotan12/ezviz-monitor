@@ -33,6 +33,7 @@ STATE_EVERY_SECONDS = 5.0
 CATEGORIES = (
     ("ezviz_monitor.snapshot", "snapshot"),
     ("ezviz_monitor.playback", "playback"),
+    ("ezviz_monitor.closed_days", "lifecycle"),
     ("ezviz_monitor.retention", "storage"),
     ("ezviz_monitor.monitor.health", "camera"),
     ("ezviz_monitor.monitor.alarms", "alarm"),
@@ -130,6 +131,7 @@ class Server:
             log.exception("Không dựng được trạng thái cho app")
 
     def handle(self, cmd: dict[str, Any]) -> None:
+        from ezviz_monitor.monitor.daily import write_readme
         from ezviz_monitor.monitor.snapshots import SnapshotError
 
         name = cmd.get("cmd")
@@ -174,6 +176,18 @@ class Server:
                 reply(False, error=redact(str(exc)))
             else:
                 reply(True, data)
+            self.send_state()
+        elif name == "closed_days":
+            try:
+                changed = self.app.closed.change(cmd.get("days"), cmd.get("closed"))
+                if changed:
+                    self.app.daily.closed_changed(changed)
+                    write_readme(self.app.config, self.clock.tz, self.app.closed.for_readme())
+            except Exception as exc:
+                log.warning("Không đổi được ngày nghỉ: %s", exc)
+                reply(False, error=redact(str(exc)))
+            else:
+                reply(True, {"changed": changed})
             self.send_state()
         elif name == "__invalid__":
             log.warning("Bỏ qua lệnh không phải JSON từ app")
@@ -227,7 +241,7 @@ class Server:
             if migrated:
                 log.info("Cập nhật config.toml cho bản mới: %s", "; ".join(migrated))
             write_heartbeat(self.app.config.data_dir, self.clock.now())
-            write_readme(self.app.config, self.clock.tz)
+            write_readme(self.app.config, self.clock.tz, self.app.closed.for_readme())
             purge_legacy_detection(self.app.state)
             self.app.auto_playback.on_saved = self._playback_saved
             register_jobs(self.app)

@@ -19,6 +19,13 @@ public struct MonitorState: Codable, Equatable, Sendable {
     public var media: MediaCounts?
     public var cleanupPrompt: CleanupPrompt?
 
+    /// Hôm nay quán nghỉ, và các ngày nghỉ từ hôm nay trở đi (010).
+    public var closedToday: Bool?
+    public var closedDays: [String]?
+
+    public var isClosedToday: Bool { closedToday == true }
+    /// Ngày nghỉ sắp tới, không kể hôm nay.
+    public var upcomingClosed: [ClosedRange] { ClosedRange.group((closedDays ?? []).filter { $0 > today.date }) }
     public var isBusinessHours: Bool { mode == "business_hours" }
 }
 

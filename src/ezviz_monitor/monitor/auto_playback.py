@@ -9,6 +9,8 @@
   Một khung chỉ chạy một bản; khoảng thiếu sau lần đầu + 3 lần thử lại được ghi lại, không thử lại ở mỗi tick.
 - Mac mất mạng hoặc ngủ giữa lúc tải không tính là một lần thử: khung quay về hàng đợi, giữ phần đã lưu, và tải tiếp
   khi có mạng lại (trong hạn giữ video).
+- Ngày quán nghỉ (010): không xếp khung mới, dừng lượt đang tải và bỏ các khung còn chờ của ngày đó. Khung dở của ngày
+  khác nằm chờ tới ngày mở cửa kế tiếp (trong hạn giữ video). Mở cửa lại trong ngày thì tải bù các khung đã qua.
 - Tải trong luồng riêng (tối đa `WORKERS` khung cùng lúc, một khung mỗi camera); luồng chính chỉ đọc kết quả,
   nên scheduler, IPC và chụp ảnh không bao giờ phải chờ.
 """
@@ -29,7 +31,9 @@ from typing import Any, Callable, Protocol
 from ezviz_monitor.clock import Clock, date_str, iso, parse_iso
 from ezviz_monitor.config import Camera, Config
 from ezviz_monitor.logging_setup import redact
+from ezviz_monitor.monitor.closed_days import MAX_AHEAD_DAYS
 from ezviz_monitor.monitor.media_retention import target_day
+from ezviz_monitor.monitor.modes import never_closed
 from ezviz_monitor.net import reachable
 from ezviz_monitor.notify.dispatcher import Dispatcher, Notification
 from ezviz_monitor.store.state import StateDB
@@ -209,7 +213,8 @@ class _Result:
 
 class AutoPlayback:
     def __init__(self, config: Config, state: StateDB, clock: Clock, dispatcher: Dispatcher, runner: Runner,
-                 executor: Any = None, disk_free: Callable[[Path], float] | None = None) -> None:
+                 executor: Any = None, disk_free: Callable[[Path], float] | None = None,
+                 is_closed: Callable[[date], bool] = never_closed) -> None:
         self.config = config
         self.state = state
         self.clock = clock
@@ -217,6 +222,7 @@ class AutoPlayback:
         self.runner = runner
         self.executor = executor or ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="auto-playback")
         self.disk_free = disk_free or _free_gb
+        self.is_closed = is_closed
         self.lock = threading.Lock()
         self.inflight: dict[tuple[str, str, str], Inflight] = {}
         self.results: queue.Queue[_Result] = queue.Queue()
@@ -269,6 +275,10 @@ class AutoPlayback:
         with self.lock:
             return {self.folder(j.camera, j.date) for j in self.inflight.values()}
 
+    def downloading(self, day: str) -> bool:
+        with self.lock:
+            return any(j.date == day for j in self.inflight.values())
+
     def folder(self, camera: str, day: str) -> Path:
         return self.config.data_dir / "playback" / camera / day
 
@@ -280,8 +290,11 @@ class AutoPlayback:
         now = self.clock.now()
         self._drain(now)
         self._expire(now)
-        self._reconcile(now)
-        self._dispatch(now)
+        if self.is_closed(now.date()):
+            self._pause_closed(now)
+        else:
+            self._reconcile(now)
+            self._dispatch(now)
         self._drain(now)
         self._close_batches(now)
 
@@ -292,6 +305,16 @@ class AutoPlayback:
             if date.fromisoformat(job["date"]) <= last:
                 self.state.playback_update(job["date"], job["camera"], job["window_start"], status=EXPIRED,
                                            finished_at=iso(now), message="quá hạn giữ video, không tải nữa")
+
+    def _pause_closed(self, now: datetime) -> None:
+        """Hôm nay quán nghỉ: dừng mọi lượt tự tải (giữ phần đã lưu), bỏ khung còn chờ của hôm nay."""
+        with self.lock:
+            running = [j for j in self.inflight.values() if not j.ctx.stop.is_set()]
+        for job in running:
+            job.ctx.cancel()
+        if running:
+            log.info("Hôm nay quán nghỉ: dừng tự tải video thẻ nhớ")
+        self.state.playback_drop_pending(date_str(now))
 
     def _reconcile(self, now: datetime) -> None:
         cams = self.config.auto_playback_cameras
@@ -546,25 +569,30 @@ def batch_notification(config: Config, jobs: list[dict[str, Any]], kind: str) ->
     return Notification(title=title, body=body)
 
 
-def next_run_at(config: Config, now: datetime, tz: Any) -> datetime | None:
-    """Lần tự tải kế tiếp: cuối khung sắp kết thúc + 8 giây (hôm nay, hoặc khung đầu của ngày mai)."""
+def next_run_at(config: Config, now: datetime, tz: Any,
+                is_closed: Callable[[date], bool] = never_closed) -> datetime | None:
+    """Lần tự tải kế tiếp: cuối khung sắp kết thúc + 8 giây (hôm nay, hoặc khung đầu của ngày mở cửa kế tiếp)."""
     if not config.auto_playback_cameras:
         return None
-    for _, end in day_windows(config, now.date(), tz):
-        if end + SETTLE > now:
-            return end + SETTLE
-    windows = day_windows(config, now.date() + timedelta(days=1), tz)
-    return windows[0][1] + SETTLE if windows else None
+    for ahead in range(MAX_AHEAD_DAYS + 2):
+        day = now.date() + timedelta(days=ahead)
+        if is_closed(day):
+            continue
+        for _, end in day_windows(config, day, tz):
+            if end + SETTLE > now:
+                return end + SETTLE
+    return None
 
 
 def playback_status(config: Config, state: StateDB | None, clock: Clock,
-                    coordinator: AutoPlayback | None = None) -> dict[str, dict[str, Any]]:
+                    coordinator: AutoPlayback | None = None,
+                    is_closed: Callable[[date], bool] = never_closed) -> dict[str, dict[str, Any]]:
     """Trạng thái tự tải từng camera cho dashboard (cả khi giám sát đang dừng: chỉ đọc state DB)."""
     now = clock.now()
     today = date_str(now)
     live = coordinator.live() if coordinator else {}
     selected = {c.name for c in config.auto_playback_cameras}
-    nxt = next_run_at(config, now, clock.tz)
+    nxt = next_run_at(config, now, clock.tz, is_closed)
     out: dict[str, dict[str, Any]] = {}
     for cam in config.cameras:
         jobs = state.playback_jobs(camera=cam.name, since_date=date_str(now - timedelta(days=3))) if state else []

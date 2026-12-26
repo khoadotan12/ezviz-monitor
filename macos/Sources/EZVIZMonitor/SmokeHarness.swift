@@ -53,6 +53,15 @@ enum SmokeHarness {
             scrollContent(by: 160)
             try? await Task.sleep(for: .seconds(0.5))
             record("scrolled", model)
+            // Ngày nghỉ (010): chỉ đổi trạng thái hiển thị, không gửi lệnh nào.
+            scrollContent(by: -160)
+            if var state = model.state {
+                state.closedToday = true
+                state.closedDays = [state.today.date, "2099-12-31", "2100-01-01", "2100-01-02"]
+                model.state = state
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+            record("closed-day", model)
             await englishTour(model)
             await cleanupDialog(model)
             await model.stop()
@@ -133,7 +142,8 @@ enum SmokeHarness {
     }
 
     private static func capture(_ window: NSWindow, _ name: String) {
-        var rep = composited(window).map { NSBitmapImageRep(cgImage: $0) }
+        // EZVIZ_SMOKE_REDRAW=1: màn hình đang khoá thì WindowServer trả ảnh trắng, vẽ lại nội dung thay thế.
+        var rep = env["EZVIZ_SMOKE_REDRAW"] == "1" ? nil : composited(window).map { NSBitmapImageRep(cgImage: $0) }
         // Hộp thoại gắn vào cửa sổ (sheet) có thể không chụp riêng được: vẽ lại nội dung của nó.
         if rep == nil, let view = window.contentView?.superview ?? window.contentView {
             rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)

@@ -71,11 +71,11 @@ Khi app đã cài, `ezviz-monitor install` và bước tự chạy của `setup`
 
 | Màn hình | Nội dung |
 |----------|----------|
-| Tổng quan | Đang mở cửa hoặc Ngoài giờ, số ảnh và số video thẻ nhớ hôm nay / tổng, số ảnh và video sẽ bị xoá vào ngày mai, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh |
+| Tổng quan | Đang mở cửa, Ngoài giờ hoặc Hôm nay nghỉ, nút **Hôm nay nghỉ** / **Mở cửa lại**, số ảnh và số video thẻ nhớ hôm nay / tổng, số ảnh và video sẽ bị xoá vào ngày mai, dung lượng dữ liệu; mỗi camera một thẻ: online/offline, ảnh gần nhất (bấm để xem lớn), lần chụp gần nhất và tới, Chụp ngay, Mở thư mục ảnh |
 | Thư viện ảnh | Lọc theo ngày, camera, khung giờ; ảnh tải dần khi cuộn; xem ảnh gốc, mở trong Finder |
 | Video thẻ nhớ | Tải video lịch sử theo khoảng giờ, xem các file đã tải và mở thư mục trong Finder |
 | Hoạt động | Kết nối camera, kết quả chụp, lỗi API và thử lại, vòng đời giám sát; lọc theo mức độ và nhóm; Mở thư mục log |
-| Settings | Chung (ngôn ngữ, thư mục dữ liệu, số ngày lưu, khởi động), Lịch chụp (giờ mở cửa, chu kỳ từng camera), Camera, Thông báo (macOS, Telegram), Kết nối (kiểm tra kết nối EZVIZ) |
+| Settings | Chung (ngôn ngữ, thư mục dữ liệu, số ngày lưu, khởi động), Lịch chụp (giờ mở cửa, ngày nghỉ, chu kỳ từng camera), Camera, Thông báo (macOS, Telegram), Kết nối (kiểm tra kết nối EZVIZ) |
 
 ### Video thẻ nhớ
 
@@ -107,6 +107,17 @@ Mỗi ngày một lần, app **hỏi** trước khi xoá ảnh trong `data/snaps
 - Không trả lời thì không xoá gì; hộp thoại vẫn chờ và không cản Cmd+Q hay tắt máy.
 
 App hỏi lúc bắt đầu giám sát lần đầu trong ngày, hoặc trong vòng một giờ sau 0 giờ nếu app đang chạy. Dòng `events.jsonl` và clip quá `retention_days` (30 ngày) được hỏi trong cùng hộp thoại. App không đụng tới file đang tải, file tạm, file tên lạ, symlink và mọi thư mục khác. Dòng cũ có thể trỏ tới ảnh đã dọn; `validate-data` coi đó là "đã dọn", không phải lỗi. Xem trước: `uv run --system-certs ezviz-monitor cleanup --dry-run`. Lệnh `cleanup` (chỉ chạy khi app đã thoát) xoá ngay, không hỏi. `ezviz-monitor run` không có hộp thoại nên không tự xoá.
+
+### Ngày nghỉ (010)
+
+Ngày quán đóng cửa thì app mở lên cũng không tự chụp ảnh và không tự tải video. Có hai cách đặt, dùng chung một danh sách và có hiệu lực ngay:
+
+- **Tổng quan → Hôm nay nghỉ**: cho hôm nay. Lượt video đang tải sẽ dừng. **Mở cửa lại** thì app chụp tiếp và tải bù video các khung đã qua.
+- **Settings → Lịch chụp → Ngày nghỉ**: chọn từ ngày – đến hết ngày trong vòng một năm tới, bỏ lúc nào cũng được.
+
+**Video của ngày nghỉ bị xoá sau giờ đóng cửa.** Tới 13:30 mà chưa bấm Mở cửa lại thì app xoá video thẻ nhớ của ngày đó đã tải trước lúc đặt nghỉ; đặt nghỉ sau 13:30 thì xoá ngay. App không chạy lúc 13:30 thì xoá ở lần chạy sau. Ảnh, clip, `events.jsonl` và video tải tay sau lúc đặt nghỉ được giữ. Mở cửa lại sau khi đã xoá, trong cùng ngày, thì app tải lại từ thẻ nhớ nếu thẻ còn video.
+
+Ngày nghỉ được coi là ngoài giờ cả ngày: sự kiện và cảnh báo vẫn như ngoài giờ, Chụp ngay và tải tay vẫn dùng được. Khung video còn dở của ngày trước đó chờ tới ngày mở cửa kế tiếp mới tải. Dữ liệu cho ChatGPT ghi rõ ngày nghỉ (`store_closed: true` trong bản ghi `coverage`, và danh sách trong README) để không bị hiểu là thiếu dữ liệu.
 
 ### Ảnh định kỳ
 

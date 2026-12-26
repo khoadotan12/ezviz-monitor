@@ -18,6 +18,7 @@ from ezviz_monitor.monitor.alarms import AlarmService
 from ezviz_monitor.monitor.auto_playback import TICK_SECONDS as AUTO_PLAYBACK_TICK_SECONDS
 from ezviz_monitor.monitor.auto_playback import AutoPlayback, SdRunner
 from ezviz_monitor.monitor.clips import ClipRecorder, ClipService
+from ezviz_monitor.monitor.closed_days import CLEAR_SECONDS, ClosedDays, ClosedVideos
 from ezviz_monitor.monitor.daily import DailyJob
 from ezviz_monitor.monitor.health import HealthService
 from ezviz_monitor.monitor.daily_cleanup import DailyCleanup
@@ -63,6 +64,7 @@ class App:
     daily: DailyJob
     auto_playback: AutoPlayback
     cleaner: DailyCleanup
+    closed: ClosedDays
 
 
 def open_state(clock: Clock) -> StateDB:
@@ -84,7 +86,8 @@ def build_app(
     state = open_state(clock)
     events = EventsLog(config.data_dir / "events.jsonl")
     media = MediaStore(config.data_dir, http)
-    modes = Modes(config)
+    closed = ClosedDays(state, clock)
+    modes = Modes(config, closed.is_closed)
     client = EzvizClient(secrets, state, clock, http)
     telegram = (
         TelegramClient(secrets.telegram_bot_token, secrets.telegram_chat_id, http)
@@ -109,10 +112,10 @@ def build_app(
     clips = ClipService(config, events, media, modes, clock, ClipRecorder(client, config))
     daily = DailyJob(config, state, events, modes, clock, dispatcher, clips)
     auto = AutoPlayback(config, state, clock, dispatcher, playback_runner or SdRunner(client, config.disk.min_free_gb),
-                        executor=playback_executor)
+                        executor=playback_executor, is_closed=closed.is_closed)
     return App(config, secrets, clock, state, events, media, modes, client, dispatcher, grouper, alarms, health,
                scheduler, snapshots, clips, daily, auto,
-               DailyCleanup(config, state, events, clock, busy=lambda folder: folder in auto.busy_folders()))
+               DailyCleanup(config, state, events, clock, busy=lambda folder: folder in auto.busy_folders()), closed)
 
 
 class SilentNotifier:
@@ -166,6 +169,8 @@ def register_jobs(app: App) -> None:
     app.auto_playback.start()
     s.add_job("auto_playback", AUTO_PLAYBACK_TICK_SECONDS, app.auto_playback.tick)
     s.on_wake(app.auto_playback.on_wake)
+    # Ngày nghỉ (010): tới giờ đóng cửa mà chưa mở cửa lại thì xoá video ngày đó đã tải.
+    s.add_job("closed_videos", CLEAR_SECONDS, ClosedVideos(app.config, app.state, app.clock, app.auto_playback).tick)
     # Dữ liệu cũ: mỗi ngày hỏi một lần, app đồng ý mới xoá (007). Job mỗi giờ chỉ để biết đã sang ngày mới chưa.
     s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.cleaner.check)
     s.on_wake(app.cleaner.check)

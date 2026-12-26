@@ -49,6 +49,8 @@ với môi trường `EZVIZ_MONITOR_PROJECT_DIR=<workspace>` và `PATH` có thê
 
 `cleanup_prompt` (007): `null`, hoặc đề nghị dọn đang chờ trả lời: `{"id", "days": ["2026-12-20"], "snapshots", "playback", "bytes", "old_before", "old_lines", "old_files"}`.
 
+`closed_today` (bool), `closed_days` (danh sách `YYYY-MM-DD` từ hôm nay trở đi): ngày quán nghỉ (010). Ngày nghỉ thì `mode` luôn là `after_hours`.
+
 `mode`: `business_hours` hoặc `after_hours`. Thời gian theo ISO 8601 có múi giờ, `null` nếu chưa có. Ảnh là đường dẫn tương đối với `data_dir`.
 
 ## App → backend
@@ -57,6 +59,7 @@ với môi trường `EZVIZ_MONITOR_PROJECT_DIR=<workspace>` và `PATH` có thê
 |-------|---------|----------------|
 | `capture_now` | `camera` | `{"image": "snapshots/…jpg"}` |
 | `cleanup` | `prompt` (id trong `state.cleanup_prompt`), `confirm` (bool) | `{"deleted": 118}`; `confirm: false` thì không xoá, hôm sau hỏi lại; id đã cũ thì báo lỗi, không xoá |
+| `closed_days` | `days` (`["2026-12-26"]`), `closed` (bool) | `{"changed": ["2026-12-26"]}`; ngày đã qua hoặc quá một năm tới thì báo lỗi, không đổi gì |
 | `refresh` | — | gửi ngay một `state` |
 | `shutdown` | — | dừng êm, gửi `stopped`, thoát mã 0 |
 

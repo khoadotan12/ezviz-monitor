@@ -78,12 +78,16 @@ def days_with_files(data_dir: Path) -> set[date]:
     return found
 
 
-def scan(data_dir: Path, days: Iterable[date], busy: Callable[[Path], bool] | None = None) -> MediaCleanup:
-    """Liệt kê file của đúng các ngày `days` (không xoá)."""
+def scan(data_dir: Path, days: Iterable[date], busy: Callable[[Path], bool] | None = None,
+         roots: tuple[str, ...] = ROOTS, saved_before: float | None = None) -> MediaCleanup:
+    """Liệt kê file của đúng các ngày `days` (không xoá).
+
+    `saved_before` (giờ epoch): chỉ lấy file lưu trước lúc đó, thay cho luật bỏ qua file vừa ghi trong 15 phút.
+    """
     result = MediaCleanup(days=sorted(set(days)))
     found: set[date] = set()
     wall = time.time()
-    for name in ROOTS:
+    for name in roots:
         root = data_dir / name
         if root.is_symlink() or not root.is_dir():
             continue
@@ -112,7 +116,10 @@ def scan(data_dir: Path, days: Iterable[date], busy: Callable[[Path], bool] | No
                 if path.is_symlink() or not path.is_file() or not _inside(path, root):
                     result.skipped.append((path, "symlink hoặc ngoài thư mục"))
                     continue
-                if wall - st.st_mtime < RECENT_WRITE.total_seconds():
+                if saved_before is not None:
+                    if st.st_mtime > saved_before:
+                        continue
+                elif wall - st.st_mtime < RECENT_WRITE.total_seconds():
                     result.skipped.append((path, "vừa ghi"))
                     continue
                 result.files.append(path)
@@ -124,9 +131,10 @@ def scan(data_dir: Path, days: Iterable[date], busy: Callable[[Path], bool] | No
 
 
 def cleanup_media(data_dir: Path, days: Iterable[date], dry_run: bool = False,
-                  busy: Callable[[Path], bool] | None = None, only: set[Path] | None = None) -> MediaCleanup:
+                  busy: Callable[[Path], bool] | None = None, only: set[Path] | None = None,
+                  roots: tuple[str, ...] = ROOTS, saved_before: float | None = None) -> MediaCleanup:
     """Xoá file của các ngày `days`; có `only` thì chỉ xoá file nằm trong danh sách đó."""
-    result = scan(data_dir, days, busy)
+    result = scan(data_dir, days, busy, roots, saved_before)
     if only is not None:
         result.files = [p for p in result.files if p in only]
     if dry_run:
@@ -138,7 +146,7 @@ def cleanup_media(data_dir: Path, days: Iterable[date], dry_run: bool = False,
             pass
         except OSError as exc:
             log.warning("Không xoá được %s: %s", path.name, exc)
-    for name in ROOTS:
+    for name in roots:
         root = data_dir / name
         if root.is_symlink() or not root.is_dir():
             continue
@@ -156,7 +164,7 @@ def cleanup_media(data_dir: Path, days: Iterable[date], dry_run: bool = False,
                 result.folders.append(folder)
             except OSError:
                 pass
-    if result.files:
+    if result.files and saved_before is None:
         log.info("Dọn ảnh và video ngày %s: xoá %d file (%.1f MB)", ", ".join(map(str, result.days_found)),
                  len(result.files),
                  result.bytes / 1024**2)

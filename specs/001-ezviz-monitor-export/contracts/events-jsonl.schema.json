@@ -51,7 +51,8 @@
         }
       }
     },
-    "clip_fallback_reason": { "type": ["string", "null"] }
+    "clip_fallback_reason": { "type": ["string", "null"] },
+    "store_closed": { "type": "boolean", "description": "coverage: true = quán nghỉ cả ngày (010)" }
   },
   "allOf": [
     { "if": { "properties": { "type": { "const": "event" } } },

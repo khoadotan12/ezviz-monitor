@@ -166,6 +166,7 @@ private struct ScheduleTab: View {
                 Text(L("Ảnh định kỳ và video thẻ nhớ chỉ lấy trong khung giờ này (mặc định 06:00–13:30). Ngoài giờ: chỉ lưu sự kiện; thông báo phát hiện người đã tắt.", "Scheduled photos and SD card video are collected only in these hours (default 06:00–13:30). After hours only events are saved; person-detected notifications are off."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            ClosedDaysSection()
             Section(L("Chu kỳ chụp ảnh định kỳ", "Scheduled photo interval")) {
                 ForEach(info.cameras) { cam in
                     Picker(selection: Binding(get: { intervals[cam.serial] ?? -1 },
@@ -232,6 +233,67 @@ private struct ScheduleTab: View {
             return AppModel.cameraDict(c)
         }
         return ["open_start": hhmm(openStart), "open_end": hhmm(openEnd), "cameras": cams]
+    }
+}
+
+/// Lịch nghỉ (010): thêm hoặc bỏ là có hiệu lực ngay, không cần bấm Lưu.
+private struct ClosedDaysSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var from = Date()
+    @State private var to = Date()
+    @State private var failure: String?
+    @State private var confirmToday = false
+
+    var body: some View {
+        Section(L("Ngày nghỉ", "Closed days")) {
+            let limit = Date()...(Calendar.current.date(byAdding: .day, value: 365, to: Date()) ?? Date())
+            DatePicker(L("Từ ngày", "From"), selection: $from, in: limit, displayedComponents: .date)
+            DatePicker(L("Đến hết ngày", "Through"), selection: $to, in: limit, displayedComponents: .date)
+            HStack {
+                if let failure {
+                    Label(MessageText.show(failure), systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
+                }
+                Spacer()
+                Button(L("Thêm ngày nghỉ", "Add closed days")) {
+                    // Có hôm nay thì video hôm nay sẽ bị xoá: hỏi lại như nút ở Tổng quan.
+                    let days = ClosedRange.days(from: from, to: to)
+                    if let today = model.state?.today.date, days.contains(today), model.state?.isClosedToday != true {
+                        confirmToday = true
+                    } else {
+                        change(days, true)
+                    }
+                }
+                    .disabled(locked)
+            }
+            ForEach(ClosedRange.group(model.state?.closedDays ?? [])) { range in
+                HStack {
+                    Label(range.text, systemImage: "calendar.badge.minus").monospacedDigit()
+                    if range.days.count > 1 {
+                        Text(L("\(range.days.count) ngày", plural(range.days.count, "day"))).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L("Bỏ", "Remove")) { change(range.days, false) }.disabled(locked)
+                }
+            }
+            Text(L("Ngày nghỉ app không tự chụp ảnh và không tự tải video; sự kiện camera vẫn được lưu. Tới giờ đóng cửa mà vẫn là ngày nghỉ thì video ngày đó đã tải trước khi đặt nghỉ bị xoá. Có hiệu lực ngay, không cần bấm Lưu.",
+                   "On closed days the app takes no automatic photos and downloads no video; camera events are still saved. If the day is still closed at closing time, videos of that day downloaded before you marked it closed are deleted. Takes effect immediately, no need to click Save."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .confirmationDialog(L("Hôm nay quán nghỉ?", "Closed today?"), isPresented: $confirmToday) {
+            Button(L("Thêm ngày nghỉ", "Add closed days"), role: .destructive) { change(ClosedRange.days(from: from, to: to), true) }
+            Button(L("Huỷ", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(model.closedTodayWarning)
+        }
+        .onChange(of: from) { if to < from { to = from } }
+        .onChange(of: to) { if to < from { from = to } }
+    }
+
+    private var locked: Bool { model.status != .running || model.closedBusy }
+
+    private func change(_ days: [String], _ closed: Bool) {
+        failure = nil
+        Task { failure = await model.setClosed(days, closed) }
     }
 }
 

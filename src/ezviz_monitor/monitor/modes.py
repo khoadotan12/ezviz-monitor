@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, tzinfo
+from typing import Callable
 
 from ezviz_monitor.config import Config
 
@@ -16,14 +17,19 @@ DETECTION_WORDS = ("motion", "human", "person", "people", "body", "pir", "intrus
                    "người", "chuyển động", "di chuyển", "xâm nhập", "vượt đường")
 
 
+def never_closed(_day: date) -> bool:
+    return False
+
+
 class Modes:
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, is_closed: Callable[[date], bool] = never_closed) -> None:
         self.config = config
         self.schedule = config.schedule
+        self.is_closed = is_closed  # ngày quán nghỉ (010): cả ngày tính là ngoài giờ
 
     def window_for(self, when: datetime) -> str:
         t = when.timetz().replace(tzinfo=None)
-        if self.schedule.open_start <= t < self.schedule.open_end:
+        if self.schedule.open_start <= t < self.schedule.open_end and not self.is_closed(when.date()):
             return CUSTOMER_COUNT
         return AFTER_HOURS
 

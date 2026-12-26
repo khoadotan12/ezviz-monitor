@@ -19,6 +19,7 @@ from ezviz_monitor.clock import Clock, iso, parse_iso
 from ezviz_monitor.config import Camera, Config
 from ezviz_monitor.ezviz.client import EzvizClient
 from ezviz_monitor.ezviz.errors import AuthError, EzvizError, RateLimitError
+from ezviz_monitor.monitor.closed_days import MAX_AHEAD_DAYS
 from ezviz_monitor.monitor.modes import CUSTOMER_COUNT, Modes
 from ezviz_monitor.store.events_log import EventsLog, build_record
 from ezviz_monitor.store.media import DownloadError, MediaStore
@@ -67,15 +68,16 @@ class SnapshotService:
         except ValueError:
             return None
 
-    def _next_opening(self, when: datetime) -> datetime:
-        """Thời điểm sớm nhất từ `when` nằm trong giờ mở cửa."""
+    def _next_opening(self, when: datetime) -> datetime | None:
+        """Thời điểm sớm nhất từ `when` nằm trong giờ mở cửa, bỏ qua ngày nghỉ. None nếu nghỉ suốt thời gian tới."""
         if self._in_hours(when):
             return when
-        start, _ = self.modes.open_bounds(when.date(), self.clock.tz)
-        if when < start:
-            return start
-        start, _ = self.modes.open_bounds(when.date() + timedelta(days=1), self.clock.tz)
-        return start
+        for ahead in range(MAX_AHEAD_DAYS + 2):
+            day = when.date() + timedelta(days=ahead)
+            start, _ = self.modes.open_bounds(day, self.clock.tz)
+            if when < start and not self.modes.is_closed(day):
+                return start
+        return None
 
     def next_capture_at(self, camera: Camera) -> datetime | None:
         """Lần chụp định kỳ tới của camera (để hiện trên giao diện); None nếu camera không chụp định kỳ."""

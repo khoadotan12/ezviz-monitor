@@ -63,7 +63,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         log.info("ezviz-monitor %s khởi động, %d camera", __version__, len(app.config.enabled_cameras))
         # Ghi heartbeat ngay, trước bắt kịp, để `install` biết sớm tiến trình nền có quyền ghi (U3).
         write_heartbeat(app.config.data_dir, app.clock.now())
-        write_readme(app.config, app.clock.tz)
+        write_readme(app.config, app.clock.tz, app.closed.for_readme())
         register_jobs(app)
 
         def stop(*_: object) -> None:
@@ -149,6 +149,7 @@ def cmd_restart(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     from ezviz_monitor.app import open_state
     from ezviz_monitor.status_info import clip_progress, disk_free_gb, sd_text, today_counts
+    from ezviz_monitor.monitor.closed_days import ClosedDays
     from ezviz_monitor.monitor.modes import CUSTOMER_COUNT, Modes
 
     project = project_dir()
@@ -157,9 +158,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     now = clock.now()
     running = is_locked(lock_path())
     pid = read_pid(lock_path()) if running else None
-    modes = Modes(config)
-    mode = "GIỜ MỞ CỬA" if modes.window_for(now) == CUSTOMER_COUNT else "NGOÀI GIỜ"
     state = open_state(clock)
+    closed = ClosedDays(state, clock)
+    open_now = Modes(config, closed.is_closed).window_for(now) == CUSTOMER_COUNT
+    mode = "GIỜ MỞ CỬA" if open_now else "HÔM NAY NGHỈ" if closed.is_closed(now.date()) else "NGOÀI GIỜ"
     last_poll = state.latest_poll_at()
     cameras = []
     for cam in config.enabled_cameras:
@@ -177,7 +179,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     info: dict[str, Any] = {
         "running": running,
         "pid": pid,
-        "mode": "customer_count" if mode == "GIỜ MỞ CỬA" else "after_hours",
+        "mode": "customer_count" if open_now else "after_hours",
         "last_poll_at": last_poll,
         "cameras": cameras,
         "telegram_pending": state.outbox_count("pending"),

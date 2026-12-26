@@ -6,6 +6,16 @@ enum MessageCatalog {
 Đã dừng giám sát => Monitoring stopped
 Đã lưu cài đặt; khởi động lại giám sát để áp dụng => Settings saved; restarting monitoring to apply them
 Backend đã dừng => The backend stopped
+Đặt ngày nghỉ: {} => Closed days set: {}
+Bỏ ngày nghỉ: {} => Closed days removed: {}
+Không đổi được ngày nghỉ: {} => Could not change the closed days: {}
+Yêu cầu đổi ngày nghỉ không hợp lệ => The closed-day request is not valid
+Không đổi được ngày đã qua => Past days cannot be changed
+Chỉ đặt được ngày nghỉ trong vòng một năm tới => Closed days can only be set within the next year
+Hôm nay quán nghỉ: dừng tự tải video thẻ nhớ => Closed today: automatic SD card download stopped
+Quán nghỉ ngày {}: đã xoá {} video đã tải ({} MB) => Closed on {}: deleted {} downloaded videos ({} MB)
+Ngày {} quán nghỉ: đã ghi vào events.jsonl => Closed on {}: recorded in events.jsonl
+Giám sát chưa sẵn sàng, app đang tự bật lại. Chờ một chút rồi thử lại => Monitoring is not ready; the app is restarting it. Wait a moment, then try again
 Backend dừng bất thường: {} => The backend stopped unexpectedly: {}
 Backend dừng bất thường (mã {}). Xem log để biết chi tiết => The backend stopped unexpectedly (code {}). See the log for details
 mã thoát {} => exit code {}

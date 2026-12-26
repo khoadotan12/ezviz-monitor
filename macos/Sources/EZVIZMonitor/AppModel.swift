@@ -34,6 +34,8 @@ final class AppModel {
     var launchAgent: LaunchAgentStatus?
     var banner: String?
     var captureInFlight: Set<String> = []
+    /// Đang gửi thay đổi ngày nghỉ.
+    var closedBusy = false
     /// Kết quả Chụp ngay gần nhất của từng camera, hiện ngay trên thẻ camera.
     var captureNotes: [String: (ok: Bool, text: String)] = [:]
     var workspace: URL?
@@ -279,6 +281,48 @@ final class AppModel {
         } else {
             cleanupDialog.forget()
         }
+    }
+
+    /// Đặt hoặc bỏ ngày nghỉ: có hiệu lực ngay, không khởi động lại giám sát. Trả về lỗi nếu không đổi được.
+    @discardableResult
+    func setClosed(_ days: [String], _ closed: Bool) async -> String? {
+        var failure: String?
+        if backend.isRunning {
+            closedBusy = true
+            defer { closedBusy = false }
+            let id = UUID().uuidString
+            let (ok, error) = await withCheckedContinuation { (cont: CheckedContinuation<(Bool, String?), Never>) in
+                pending[id] = cont
+                backend.send(.closedDays(days: days, closed: closed, id: id))
+            }
+            if !ok { failure = "Không đổi được ngày nghỉ: \(error ?? "không rõ lỗi")" }
+        } else {
+            failure = "Giám sát chưa sẵn sàng, app đang tự bật lại. Chờ một chút rồi thử lại."
+        }
+        return failure
+    }
+
+    /// Lời nhắc trong hộp thoại đặt nghỉ hôm nay: nói rõ video nào sẽ bị xoá và lúc nào.
+    var closedTodayWarning: String {
+        let n = state?.media?.playbackToday ?? 0
+        let past = openingHours?.isPastClosing(Date()) == true
+        let time = openingHours?.closingText ?? "13:30"
+        let videos = past
+            ? L("Đã qua giờ đóng cửa nên \(n) video hôm nay đã tải sẽ bị xoá NGAY.",
+                "It is past closing time, so \(plural(n, "video")) downloaded today will be deleted NOW.")
+            : L("Nếu tới \(time) chưa bấm Mở cửa lại, video hôm nay đã tải (hiện có \(n)) sẽ bị xoá.",
+                "Unless you reopen before \(time), today's downloaded videos (\(n) so far) will be deleted.")
+        return L("Tới hết hôm nay app không tự chụp ảnh và không tự tải video; lượt đang tải sẽ dừng.",
+                 "For the rest of today the app takes no automatic photos and downloads no video; running downloads stop.")
+            + "\n\n" + videos + " "
+            + L("Ảnh và video bạn tải tay sau khi đặt nghỉ vẫn giữ. Mở cửa lại thì app tải lại từ thẻ nhớ, nếu thẻ còn video.",
+                "Photos, and videos you download by hand after this, are kept. If you reopen, the app downloads again from the SD card while the card still has the video.")
+    }
+
+    /// Hôm nay quán nghỉ, hoặc mở cửa lại.
+    func setClosedToday(_ closed: Bool) async {
+        guard let today = state?.today.date else { return }
+        if let failure = await setClosed([today], closed) { banner = failure }
     }
 
     /// Số liệu khi giám sát đang dừng (đọc trực tiếp data/ và state DB qua `status --json`).

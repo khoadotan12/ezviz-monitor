@@ -7,6 +7,7 @@ import os
 import threading
 from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
+from typing import Sequence
 
 from ezviz_monitor.clock import date_str, iso, parse_iso
 from ezviz_monitor.config import Config
@@ -19,7 +20,8 @@ TEMPLATE = """\
 # Dữ liệu camera — hướng dẫn cho ChatGPT
 
 ## Bối cảnh
-- Cửa hàng mở cửa {open_start}–{open_end} mỗi ngày (giờ Việt Nam, {tz}).
+- Cửa hàng mở cửa {open_start}–{open_end} mỗi ngày, trừ ngày nghỉ (giờ Việt Nam, {tz}).
+- Ngày quán nghỉ: {closed_days}. Ngày nghỉ không có ảnh định kỳ và video tự tải: đó không phải thiếu dữ liệu.
 - Camera đếm khách: **{door_camera}** — {door_description}.
 - Camera khác: {other_cameras}.
 
@@ -41,6 +43,7 @@ TEMPLATE = """\
 3. Một người xuất hiện ở nhiều clip hoặc ảnh liên tiếp chỉ tính **một lần**.
 4. Mỗi clip có `alarm_ids` là các lần camera phát hiện người. Một clip có thể có nhiều người.
 5. Đọc bản ghi `coverage` của ngày đó trước:
+   - `store_closed: true` nghĩa là quán nghỉ cả ngày: trả lời "quán nghỉ", không đếm khách và không tính ngày đó vào trung bình.
    - `gaps` cho biết khoảng thời gian nào thiếu dữ liệu, và lý do.
    - Nếu `clip_fallback_reason` có giá trị, kiểm tra cả video playback thủ công trước khi dùng ảnh dự phòng. Nêu rõ khoảng giờ còn thiếu.
 6. Trả lời: tổng số khách, số khách theo từng giờ, các khoảng thiếu dữ liệu, và những trường hợp không chắc chắn kèm giờ.
@@ -60,13 +63,14 @@ def tz_name(tz: tzinfo | None) -> str:
     return datetime.now(tz).strftime("UTC%z")
 
 
-def render_readme(config: Config, tz: tzinfo | None) -> str:
+def render_readme(config: Config, tz: tzinfo | None, closed_days: Sequence[str] = ()) -> str:
     door = config.door_camera
     others = [c.name for c in config.enabled_cameras if not c.door]
     return TEMPLATE.format(
         open_start=f"{config.schedule.open_start:%H:%M}",
         open_end=f"{config.schedule.open_end:%H:%M}",
         tz=tz_name(tz),
+        closed_days=", ".join(closed_days) if closed_days else "không có",
         door_camera=door.name if door else "(chưa chọn)",
         door_description=(door.door_description if door and door.door_description else "không có mô tả"),
         other_cameras=", ".join(others) if others else "không có",
@@ -80,12 +84,12 @@ def render_readme(config: Config, tz: tzinfo | None) -> str:
     )
 
 
-def write_readme(config: Config, tz: tzinfo | None) -> Path:
+def write_readme(config: Config, tz: tzinfo | None, closed_days: Sequence[str] = ()) -> Path:
     """Ghi file tạm rồi `os.replace`, để ChatGPT không bao giờ đọc phải file ghi dở."""
     config.data_dir.mkdir(parents=True, exist_ok=True)
     path = config.data_dir / README_NAME
     tmp = path.with_name(README_NAME + ".tmp")
-    tmp.write_text(render_readme(config, tz), encoding="utf-8")
+    tmp.write_text(render_readme(config, tz, closed_days), encoding="utf-8")
     os.replace(tmp, path)
     return path
 
@@ -182,6 +186,13 @@ class DailyJob:
         name = camera or (self.config.door_camera.name if self.config.door_camera else "")
         self.state.upsert_day_job(date_str(day), name, clips_status="pending", attempts=0, next_attempt_at=None)
 
+    def closed_changed(self, days: list[str]) -> None:
+        """Đổi ngày nghỉ sau khi đã ghi coverage của ngày đó: ghi lại (dòng cuối của cùng `id` là dòng đúng)."""
+        door = self.config.door_camera
+        for day_s in days if door else []:
+            if self.state.get_day_job(day_s, door.name):
+                self.reset_day(date.fromisoformat(day_s), door.name)
+
     # ---------------------------------------------------------------- tick
 
     def tick(self) -> None:
@@ -230,6 +241,14 @@ class DailyJob:
         now = self.clock.now()
         job = self.state.get_day_job(day_s, camera.name) or {}
         attempts = int(job.get("attempts") or 0)
+        if self.modes.is_closed(day):
+            # Quán nghỉ (010): không cắt clip; vẫn ghi coverage để ChatGPT biết là ngày nghỉ.
+            self.state.upsert_day_job(day_s, camera.name, clips_status="done", clips_total=0, clips_done=0,
+                                      fallback_reason=None, next_attempt_at=None, summary_sent_at=iso(now))
+            self.write_coverage(day, camera, None)
+            log.info("Ngày %s quán nghỉ: đã ghi vào events.jsonl", day_s)
+            return {"date": day_s, "camera": camera.name, "status": "done", "total": 0, "done": 0, "failed": 0,
+                    "fallback_reason": None}
         self.state.upsert_day_job(day_s, camera.name, clips_status="running", clips_done=0)
         with self._lock:
             self._current = (day_s, camera.name, now)
@@ -296,6 +315,9 @@ class DailyJob:
         for r in clips_failed:
             gaps.append({"from": r["clip_start"], "to": r["clip_end"], "reason": "playback_unavailable"})
         gaps.sort(key=lambda g: g["from"])
+        closed = self.modes.is_closed(day)
+        if closed:
+            gaps = []  # quán nghỉ: không có ảnh là đúng, không phải thiếu dữ liệu
 
         record = build_record(
             id=f"coverage-{day_s}-{camera.name}", type="coverage", camera=camera.name, device_serial=camera.serial,
@@ -304,6 +326,7 @@ class DailyJob:
             events_count=len(events_), person_events_count=len(persons), clips_count=len(clips_ok),
             clips_total_s=round(sum(float(r.get("duration_s") or 0) for r in clips_ok), 1),
             scheduled_count=len(scheduled), gaps=gaps, clip_fallback_reason=fallback_reason,
+            **({"store_closed": True} if closed else {}),
         )
         self.events.append(record)
         self.state.upsert_day_job(day_s, camera.name, coverage_written=1)

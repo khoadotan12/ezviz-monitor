@@ -74,6 +74,11 @@ CREATE TABLE IF NOT EXISTS migrations (
     name TEXT PRIMARY KEY,
     applied_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS closed_day (
+    date TEXT PRIMARY KEY,
+    closed_at TEXT,
+    videos_cleared INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS playback_job (
     date TEXT NOT NULL,
     camera TEXT NOT NULL,
@@ -169,6 +174,10 @@ class StateDB:
                 self.conn.execute(f"ALTER TABLE camera_state ADD COLUMN {column} TEXT")
         if "last_media_cleanup" not in {row[1] for row in self.conn.execute("PRAGMA table_info(meta)")}:
             self.conn.execute("ALTER TABLE meta ADD COLUMN last_media_cleanup TEXT")
+        have = {row[1] for row in self.conn.execute("PRAGMA table_info(closed_day)")}
+        for column, kind in (("closed_at", "TEXT"), ("videos_cleared", "INTEGER NOT NULL DEFAULT 0")):
+            if column not in have:
+                self.conn.execute(f"ALTER TABLE closed_day ADD COLUMN {column} {kind}")
         self.conn.execute("INSERT OR IGNORE INTO meta (id, first_run_date) VALUES (1, ?)", (today,))
 
     def close(self) -> None:
@@ -210,6 +219,37 @@ class StateDB:
 
     def mark_migration(self, name: str, applied_at: str) -> None:
         self._exec("INSERT OR IGNORE INTO migrations (name, applied_at) VALUES (?, ?)", (name, applied_at))
+
+    # ------------------------------------------------------------ closed_day (010)
+
+    def is_closed_day(self, date: str) -> bool:
+        return self._one("SELECT 1 AS x FROM closed_day WHERE date = ?", (date,)) is not None
+
+    def closed_days(self, since_date: str) -> list[str]:
+        return [r["date"] for r in self._all("SELECT date FROM closed_day WHERE date >= ? ORDER BY date", (since_date,))]
+
+    def closed_days_to_clear(self, until_date: str) -> list[dict[str, Any]]:
+        """Ngày nghỉ chưa dọn video đã tải, tới hết `until_date`. Không rõ đặt nghỉ lúc nào thì không dọn."""
+        return self._all("SELECT date, closed_at FROM closed_day WHERE videos_cleared = 0 AND closed_at IS NOT NULL "
+                         "AND date <= ? ORDER BY date", (until_date,))
+
+    def mark_closed_day_cleared(self, date: str) -> None:
+        """Đã dọn video của ngày nghỉ; quên các khung đã tải để mở cửa lại thì tải lại được từ thẻ nhớ."""
+        with self._lock:
+            self.conn.execute("UPDATE closed_day SET videos_cleared = 1 WHERE date = ?", (date,))
+            self.conn.execute("DELETE FROM playback_job WHERE date = ?", (date,))
+
+    def set_closed_days(self, dates: list[str], closed: bool, at_iso: str) -> None:
+        sql = "INSERT OR IGNORE INTO closed_day (date, closed_at) VALUES (?, ?)" if closed \
+            else "DELETE FROM closed_day WHERE date = ?"
+        with self._lock:
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                self.conn.executemany(sql, [(d, at_iso) if closed else (d,) for d in dates])
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
 
     # ------------------------------------------------------------ token
 
@@ -421,6 +461,10 @@ class StateDB:
         """Tiến trình trước dừng giữa chừng: đưa khung đang tải về hàng đợi, tải lại phần còn thiếu."""
         return self._exec("UPDATE playback_job SET status = 'pending', next_attempt_at = NULL "
                           "WHERE status = 'running'").rowcount
+
+    def playback_drop_pending(self, date: str) -> int:
+        """Ngày nghỉ: bỏ các khung còn chờ. Xoá hẳn để mở cửa lại thì khung được xếp hàng lại từ đầu."""
+        return self._exec("DELETE FROM playback_job WHERE date = ? AND status = 'pending'", (date,)).rowcount
 
     def playback_open_batches(self) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM playback_batch WHERE status = 'open' ORDER BY created_at")

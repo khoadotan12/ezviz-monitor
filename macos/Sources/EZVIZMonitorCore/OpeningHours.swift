@@ -21,6 +21,12 @@ public struct OpeningHours: Equatable, Sendable {
         return start < end ? (m >= start && m < end) : (m >= start || m < end)
     }
 
+    /// Hôm nay đã qua giờ đóng cửa: đặt nghỉ lúc này thì video hôm nay bị xoá ngay (010).
+    public func isPastClosing(_ date: Date) -> Bool { minuteOfDay(date) >= end }
+
+    /// "13:30".
+    public var closingText: String { String(format: "%02d:%02d", end / 60, end % 60) }
+
     private func minuteOfDay(_ date: Date) -> Int {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone

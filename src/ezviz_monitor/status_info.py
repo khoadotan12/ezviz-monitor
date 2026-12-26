@@ -12,6 +12,7 @@ from typing import Any
 
 from ezviz_monitor.clock import Clock, date_str, iso, parse_iso
 from ezviz_monitor.config import Config
+from ezviz_monitor.monitor.closed_days import ClosedDays
 from ezviz_monitor.monitor.daily import tz_name
 from ezviz_monitor.monitor.modes import CUSTOMER_COUNT, Modes
 from ezviz_monitor.store.state import StateDB
@@ -154,8 +155,9 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
     from ezviz_monitor.monitor.auto_playback import playback_status
 
     now = clock.now()
-    modes = Modes(config)
-    auto = playback_status(config, state, clock, playback)
+    closed = ClosedDays(state, clock) if state else None
+    modes = Modes(config, closed.is_closed) if closed else Modes(config)
+    auto = playback_status(config, state, clock, playback, modes.is_closed)
     cams: list[dict[str, Any]] = []
     next_any: datetime | None = None
     last_sync: str | None = state.latest_poll_at() if state else None
@@ -196,6 +198,8 @@ def build_state(config: Config, clock: Clock, state: StateDB | None, snapshots: 
         "ts": iso(now),
         "started_at": _iso_or_none(started_at),
         "mode": "business_hours" if modes.window_for(now) == CUSTOMER_COUNT else "after_hours",
+        "closed_today": modes.is_closed(now.date()),
+        "closed_days": closed.upcoming() if closed else [],
         "open_start": f"{config.schedule.open_start:%H:%M}",
         "open_end": f"{config.schedule.open_end:%H:%M}",
         "timezone": tz_name(clock.tz),

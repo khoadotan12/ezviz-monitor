@@ -78,13 +78,15 @@ private struct PlainTitlebar: NSViewRepresentable {
     func updateNSView(_ view: Probe, context: Context) {}
 }
 
-/// L("Đang mở cửa", "Open now") hoặc L("Ngoài giờ", "After hours"), tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.
+/// "Hôm nay nghỉ", "Đang mở cửa" hoặc "Ngoài giờ", tính theo giờ mở cửa trong cấu hình nên đúng cả khi giám sát chưa chạy.
 struct OpeningBadge: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { ctx in
-            if let open = model.openingHours?.contains(ctx.date) ?? model.state?.isBusinessHours {
+            if model.state?.isClosedToday == true {
+                Label(L("Hôm nay nghỉ", "Closed today"), systemImage: "calendar.badge.minus").foregroundStyle(.orange)
+            } else if let open = model.openingHours?.contains(ctx.date) ?? model.state?.isBusinessHours {
                 Label(open ? L("Đang mở cửa", "Open now") : L("Ngoài giờ", "After hours"), systemImage: open ? "storefront" : "moon.stars")
                     .foregroundStyle(open ? Color.green : Color.secondary)
             }

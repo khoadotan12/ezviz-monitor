@@ -20,6 +20,14 @@ final class OpeningHoursTests: XCTestCase {
         XCTAssertFalse(h.contains(at("2026-12-21 13:30")))
     }
 
+    func testPastClosingDecidesWhenClosedDayVideosAreDeleted() throws {
+        let h = try XCTUnwrap(OpeningHours(start: "06:00", end: "13:30", timeZone: "Asia/Ho_Chi_Minh"))
+        XCTAssertFalse(h.isPastClosing(at("2026-12-21 05:00")))
+        XCTAssertFalse(h.isPastClosing(at("2026-12-21 13:29")))
+        XCTAssertTrue(h.isPastClosing(at("2026-12-21 13:30")))
+        XCTAssertEqual(h.closingText, "13:30")
+    }
+
     func testUsesConfiguredTimeZoneNotMacTimeZone() throws {
         let h = try XCTUnwrap(OpeningHours(start: "06:00", end: "13:30", timeZone: nil))
         // 23:30 UTC ngày 20 = 06:30 ngày 21 giờ Việt Nam.

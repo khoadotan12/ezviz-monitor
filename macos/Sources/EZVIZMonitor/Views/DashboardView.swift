@@ -41,6 +41,7 @@ extension URL: @retroactive Identifiable {
 
 private struct StatusHeader: View {
     @Environment(AppModel.self) private var model
+    @State private var confirmClosed = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -51,12 +52,44 @@ private struct StatusHeader: View {
                     Text(statusText)
                         .foregroundStyle(.secondary)
                 }
+                if closed {
+                    Text(L("Không tự chụp ảnh, không tự tải video. Vẫn chụp và tải tay được.",
+                           "No automatic photos or video downloads. You can still capture and download by hand."))
+                        .font(.callout).foregroundStyle(.secondary)
+                    if let hours = model.openingHours, !hours.isPastClosing(Date()) {
+                        Text(L("Tới \(hours.closingText) chưa mở cửa lại thì video hôm nay đã tải sẽ bị xoá.",
+                               "Today's downloaded videos will be deleted at \(hours.closingText) unless you reopen."))
+                            .font(.callout).foregroundStyle(.orange)
+                    }
+                }
+                if let next = model.state?.upcomingClosed, !next.isEmpty {
+                    Text(L("Sắp nghỉ: ", "Closing on: ") + next.prefix(3).map(\.text).joined(separator: ", ")
+                         + (next.count > 3 ? "…" : ""))
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
             }
             Spacer()
+            if model.state != nil {
+                Button {
+                    if closed { Task { await model.setClosedToday(false) } } else { confirmClosed = true }
+                } label: {
+                    Label(closed ? L("Mở cửa lại", "Reopen today") : L("Hôm nay nghỉ", "Closed today"),
+                          systemImage: closed ? "storefront" : "calendar.badge.minus")
+                }
+                .disabled(model.status != .running || model.closedBusy)
+            }
+        }
+        .confirmationDialog(L("Hôm nay quán nghỉ?", "Closed today?"), isPresented: $confirmClosed) {
+            Button(L("Hôm nay nghỉ", "Closed today"), role: .destructive) { Task { await model.setClosedToday(true) } }
+            Button(L("Huỷ", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(model.closedTodayWarning)
         }
         .padding(16)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
+
+    private var closed: Bool { model.state?.isClosedToday == true }
 
     private var statusText: String {
         if model.launchAgent?.running == true { return L("Chờ chuyển LaunchAgent cũ sang app", "Waiting to switch from the old LaunchAgent") }
@@ -200,14 +233,16 @@ struct AutoPlaybackRow: View {
     @Environment(AppModel.self) private var model
     let status: AutoPlaybackStatus
     let camera: String
+    private var closed: Bool { model.state?.isClosedToday == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "film.stack").foregroundStyle(.secondary)
                 Text(L("Video thẻ nhớ", "SD card video")).font(.caption.weight(.semibold))
-                Text(L("\(status.todayDone)/\(status.todayWindows) khung hôm nay",
-                       "\(status.todayDone)/\(status.todayWindows) windows today"))
+                Text(closed ? L("hôm nay nghỉ", "closed today")
+                    : L("\(status.todayDone)/\(status.todayWindows) khung hôm nay",
+                        "\(status.todayDone)/\(status.todayWindows) windows today"))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button {
@@ -223,10 +258,10 @@ struct AutoPlaybackRow: View {
                     Text(MessageText.show(cur.message ?? "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .controlSize(.small)
-            } else if let reason = status.waitingReason {
+            } else if !closed, let reason = status.waitingReason {
                 Label(L("Đang chờ: \(reason)", "Waiting: \(MessageText.show(reason))"), systemImage: "clock.arrow.circlepath")
                     .font(.caption).foregroundStyle(.orange).lineLimit(2)
-            } else if status.queued > 0 {
+            } else if !closed, status.queued > 0 {
                 Text(L("\(status.queued) khung đang chờ tải", plural(status.queued, "window") + " waiting to download")).font(.caption).foregroundStyle(.secondary)
             } else if let next = status.nextRunAt {
                 Text(L("Lượt tới: ", "Next: ") + TimeText.short(TimeText.parse(next)))
@@ -239,7 +274,7 @@ struct AutoPlaybackRow: View {
                     .foregroundStyle(last.status == "done" ? Color.secondary : last.status == "partial" ? .orange : .red)
                     .lineLimit(2)
             }
-            if !status.gapsToday.isEmpty {
+            if !closed, !status.gapsToday.isEmpty {
                 Text(L("Còn thiếu hôm nay: ", "Still missing today: ") + status.gapsToday.joined(separator: ", "))
                     .font(.caption).foregroundStyle(.orange).lineLimit(2)
                     .help(L("Đã thử lại hết lượt; khoảng này không có video trên thẻ hoặc không đọc được.", "All retries were used; the card has no video for this range or it cannot be read."))
