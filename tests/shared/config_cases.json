@@ -1,0 +1,2307 @@
+[
+ {
+  "name": "tối thiểu",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "file mẫu của dự án",
+  "toml": "# Thư mục dữ liệu đưa cho ChatGPT. Tương đối với thư mục dự án.\ndata_dir = \"data\"\nretention_days = 30            # events.jsonl và clip\nmedia_retention_days = 4       # mỗi ngày một lần, app hỏi rồi xoá ảnh snapshots/ và video playback/ từ ngày N-4 trở về trước\n\n[schedule]\nopen_start = \"06:00\"          # giờ mở cửa = khung đếm khách\nopen_end = \"13:30\"\ndaily_job_delay_minutes = 15  # chờ sau open_end rồi mới cắt clip và ghi coverage\nalarm_poll_seconds = 60\nstatus_poll_seconds = 120\nsd_check_hours = 6\nsnapshot_minutes = 15         # chỉ trong giờ mở cửa\ndoor_snapshot_seconds = 60    # camera cửa; 0 = tắt; tối thiểu 30\n\n[abnormal]                    # ngoài giờ mở cửa\nalarm_types = \"all\"           # hoặc danh sách mã, vd [10002, 10014]\nnotify_group_seconds = 60\n\n[customer]\nperson_alarm_types = \"all\"    # Spike S0-2 sẽ điền mã \"phát hiện người\"\n\n[clips]                       # thử nghiệm\nenabled = false               # bật sau khi `probe-playback` đạt\npre_seconds = 5\npost_seconds = 10\nmerge_gap_seconds = 10\nmax_seconds = 60\nmax_concurrent = 2            # S0-4 thử 2 luồng; không được thì đặt 1\nheight = 720\nfps = 10\nkeep_source = false\n\n[disk]\nmin_free_gb = 5\n\n[playback]                    # tự tải video thẻ nhớ giờ mở cửa theo khung 30 phút (005)\nauto = true                   # false = tắt cho mọi camera; tắt riêng một camera: auto_playback = false\n\n[[cameras]]\nname = \"C6N\"\nserial = \"XXXXXXXXX\"\nchannel = 1\ndoor = true\ndoor_description = \"Cửa chính, camera nhìn từ trong ra ngoài\"\n\n[[cameras]]\nname = \"H3C\"\nserial = \"YYYYYYYYY\"\nsnapshot_seconds = 300        # 5 phút; C6N (camera cửa) theo door_snapshot_seconds\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "XXXXXXXXX",
+     1,
+     true,
+     "Cửa chính, camera nhìn từ trong ra ngoài",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "YYYYYYYYY",
+     1,
+     false,
+     "",
+     true,
+     300,
+     300,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "xuống dòng kiểu Windows",
+  "toml": "[[cameras]]\r\nname = \"C6N\"\r\nserial = \"SERIALC6N\"\r\ndoor = true\r\n\r\n[[cameras]]\r\nname = \"H3C\"\r\nserial = \"SERIALH3C\"\r\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "chuỗi nháy đơn và chú thích",
+  "toml": "data_dir = 'du-lieu' # chú thích có \"nháy\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "du-lieu",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "dấu # trong chuỗi",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\ndoor_description = \"cửa # 2\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "cửa # 2",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "ký tự thoát và Unicode",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\ndoor_description = \"a\\tb \\\"c\\\" \\\\ \\u1EA3nh\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "a\tb \"c\" \\ ảnh",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "chuỗi nhiều dòng",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\ndoor_description = \"\"\"\nMột\nHai \\\n   Ba\"\"\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "Một\nHai Ba",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "bảng trong dòng",
+  "toml": "schedule = { open_start = \"07:00\", open_end = \"09:15\" }\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "07:00",
+    "09:15",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "khoá có dấu chấm",
+  "toml": "schedule.open_start = \"05:30\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "05:30",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "camera viết thành mảng",
+  "toml": "cameras = [\n  { name = \"A\", serial = \"S1\", door = true }, # cửa\n  { name = \"B\", serial = \"S2\" },\n]\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "A",
+     "S1",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "B",
+     "S2",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "A",
+    "B"
+   ]
+  }
+ },
+ {
+  "name": "số có gạch dưới và dấu cộng",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = +1_200\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     1200,
+     1200,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "danh sách mã báo động",
+  "toml": "[abnormal]\nalarm_types = [\n 10002,\n 10014, # vùng\n]\nnotify_group_seconds = 0\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    [
+     10002,
+     10014
+    ],
+    0
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "mã người riêng",
+  "toml": "[customer]\nperson_alarm_types = [10120]\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": [
+    10120
+   ],
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "ổ đĩa số thực",
+  "toml": "[disk]\nmin_free_gb = 2.5\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 2.5,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "ổ đĩa bằng 0",
+  "toml": "[disk]\nmin_free_gb = 0\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 0.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "tắt chụp camera cửa",
+  "toml": "[schedule]\ndoor_snapshot_seconds = 0\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    0
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     0,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "chu kỳ riêng bằng 0",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = 0\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     0,
+     0,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "chu kỳ riêng tối đa",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = 86400\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     86400,
+     86400,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "tắt tự tải một camera",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nauto_playback = false\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     false
+    ]
+   ],
+   "auto_playback": [
+    "C6N"
+   ]
+  }
+ },
+ {
+  "name": "tắt tự tải tất cả",
+  "toml": "[playback]\nauto = false\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": false,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": []
+  }
+ },
+ {
+  "name": "camera phụ đang tắt",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nenabled = false\nchannel = 3\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     3,
+     false,
+     "",
+     false,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N"
+   ]
+  }
+ },
+ {
+  "name": "camera cửa phụ đang tắt không tính",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nenabled = false\ndoor = true\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     true,
+     "",
+     false,
+     null,
+     60,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N"
+   ]
+  }
+ },
+ {
+  "name": "serial có khoảng trắng",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \" SERIALC6N \"\ndoor = true\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N"
+   ]
+  }
+ },
+ {
+  "name": "khoá lạ được bỏ qua",
+  "toml": "la = 1\n[bang_la]\nx = 1.5\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "clip đầy đủ",
+  "toml": "[clips]\nenabled = true\npre_seconds = 0\nmax_seconds = 300\nmax_concurrent = 1\nkeep_source = true\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    true,
+    0,
+    10,
+    10,
+    300,
+    1,
+    720,
+    10,
+    true
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "tắt thông báo",
+  "toml": "[notify]\nmacos = false\ntelegram = false\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    false,
+    false
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "thư mục dữ liệu lùi một cấp trong dự án",
+  "toml": "data_dir = \"a/../b\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "b",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "13:30",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "tên bảng có khoảng trắng",
+  "toml": "[ schedule ]\nopen_end = \"12:00\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": null,
+  "error": null,
+  "expect": {
+   "data_dir": "data",
+   "retention_days": 30,
+   "media_retention_days": 4,
+   "schedule": [
+    "06:00",
+    "12:00",
+    15,
+    60,
+    120,
+    6,
+    15,
+    60
+   ],
+   "abnormal": [
+    "all",
+    60
+   ],
+   "person": "all",
+   "clips": [
+    false,
+    5,
+    10,
+    10,
+    60,
+    2,
+    720,
+    10,
+    false
+   ],
+   "min_free_gb": 5.0,
+   "notify": [
+    true,
+    true
+   ],
+   "playback_auto": true,
+   "cameras": [
+    [
+     "C6N",
+     "SERIALC6N",
+     1,
+     true,
+     "",
+     true,
+     null,
+     60,
+     true
+    ],
+    [
+     "H3C",
+     "SERIALH3C",
+     1,
+     false,
+     "",
+     true,
+     null,
+     900,
+     true
+    ]
+   ],
+   "auto_playback": [
+    "C6N",
+    "H3C"
+   ]
+  }
+ },
+ {
+  "name": "giữ 0 ngày",
+  "toml": "retention_days = 0\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "retention_days",
+  "error": "retention_days: phải ≥ 1"
+ },
+ {
+  "name": "số ngày là chuỗi",
+  "toml": "retention_days = \"30\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "retention_days",
+  "error": "retention_days: phải là số nguyên"
+ },
+ {
+  "name": "số ngày là bool",
+  "toml": "retention_days = true\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "retention_days",
+  "error": "retention_days: phải là số nguyên"
+ },
+ {
+  "name": "số ngày là số thực",
+  "toml": "retention_days = 3.0\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "retention_days",
+  "error": "retention_days: phải là số nguyên"
+ },
+ {
+  "name": "giữ media quá dài",
+  "toml": "media_retention_days = 366\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "media_retention_days",
+  "error": "media_retention_days: phải ≤ 365"
+ },
+ {
+  "name": "data_dir trùng dự án",
+  "toml": "data_dir = \".\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "data_dir",
+  "error": "data_dir: không được trùng thư mục dự án (sẽ lộ .env khi đưa cho ChatGPT)"
+ },
+ {
+  "name": "data_dir rỗng",
+  "toml": "data_dir = \" \"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "data_dir",
+  "error": "data_dir: phải là đường dẫn"
+ },
+ {
+  "name": "data_dir là số",
+  "toml": "data_dir = 5\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "data_dir",
+  "error": "data_dir: phải là đường dẫn"
+ },
+ {
+  "name": "mở sau đóng",
+  "toml": "[schedule]\nopen_start = \"14:00\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_start",
+  "error": "schedule.open_start: phải sớm hơn schedule.open_end (chưa hỗ trợ qua nửa đêm)"
+ },
+ {
+  "name": "mở bằng đóng",
+  "toml": "[schedule]\nopen_start = \"13:30\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_start",
+  "error": "schedule.open_start: phải sớm hơn schedule.open_end (chưa hỗ trợ qua nửa đêm)"
+ },
+ {
+  "name": "giờ sai dạng",
+  "toml": "[schedule]\nopen_start = \"6:00\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_start",
+  "error": "schedule.open_start: phải có dạng \"HH:MM\""
+ },
+ {
+  "name": "giờ không có thật",
+  "toml": "[schedule]\nopen_end = \"25:00\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_end",
+  "error": "schedule.open_end: giờ không hợp lệ, dạng \"HH:MM\""
+ },
+ {
+  "name": "giờ 24:00",
+  "toml": "[schedule]\nopen_end = \"24:00\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_end",
+  "error": "schedule.open_end: giờ không hợp lệ, dạng \"HH:MM\""
+ },
+ {
+  "name": "phút không có thật",
+  "toml": "[schedule]\nopen_end = \"12:60\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.open_end",
+  "error": "schedule.open_end: giờ không hợp lệ, dạng \"HH:MM\""
+ },
+ {
+  "name": "poll quá dày",
+  "toml": "[schedule]\nalarm_poll_seconds = 10\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.alarm_poll_seconds",
+  "error": "schedule.alarm_poll_seconds: phải ≥ 30"
+ },
+ {
+  "name": "trạng thái quá dày",
+  "toml": "[schedule]\nstatus_poll_seconds = 59\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.status_poll_seconds",
+  "error": "schedule.status_poll_seconds: phải ≥ 60"
+ },
+ {
+  "name": "thẻ nhớ 0 giờ",
+  "toml": "[schedule]\nsd_check_hours = 0\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.sd_check_hours",
+  "error": "schedule.sd_check_hours: phải ≥ 1"
+ },
+ {
+  "name": "ảnh 0 phút",
+  "toml": "[schedule]\nsnapshot_minutes = 0\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.snapshot_minutes",
+  "error": "schedule.snapshot_minutes: phải ≥ 1"
+ },
+ {
+  "name": "chờ âm",
+  "toml": "[schedule]\ndaily_job_delay_minutes = -1\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.daily_job_delay_minutes",
+  "error": "schedule.daily_job_delay_minutes: phải ≥ 0"
+ },
+ {
+  "name": "camera cửa quá dày",
+  "toml": "[schedule]\ndoor_snapshot_seconds = 29\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule.door_snapshot_seconds",
+  "error": "schedule.door_snapshot_seconds: phải là 0 (tắt) hoặc ≥ 30"
+ },
+ {
+  "name": "schedule không phải bảng",
+  "toml": "schedule = 5\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "schedule",
+  "error": "schedule: phải là một bảng [schedule]"
+ },
+ {
+  "name": "loại báo động sai",
+  "toml": "[abnormal]\nalarm_types = \"some\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "abnormal.alarm_types",
+  "error": "abnormal.alarm_types: phải là \"all\" hoặc danh sách mã số, ví dụ [10002, 10014]"
+ },
+ {
+  "name": "danh sách báo động rỗng",
+  "toml": "[abnormal]\nalarm_types = []\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "abnormal.alarm_types",
+  "error": "abnormal.alarm_types: phải là \"all\" hoặc danh sách mã số, ví dụ [10002, 10014]"
+ },
+ {
+  "name": "danh sách báo động lẫn chữ",
+  "toml": "[customer]\nperson_alarm_types = [1, \"x\"]\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "customer.person_alarm_types",
+  "error": "customer.person_alarm_types: phải là \"all\" hoặc danh sách mã số, ví dụ [10002, 10014]"
+ },
+ {
+  "name": "danh sách báo động có bool",
+  "toml": "[customer]\nperson_alarm_types = [1, true]\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "customer.person_alarm_types",
+  "error": "customer.person_alarm_types: phải là \"all\" hoặc danh sách mã số, ví dụ [10002, 10014]"
+ },
+ {
+  "name": "clip quá ngắn",
+  "toml": "[clips]\nmax_seconds = 9\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "clips.max_seconds",
+  "error": "clips.max_seconds: phải ≥ 10"
+ },
+ {
+  "name": "clip quá nhiều luồng",
+  "toml": "[clips]\nmax_concurrent = 3\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "clips.max_concurrent",
+  "error": "clips.max_concurrent: phải ≤ 2"
+ },
+ {
+  "name": "clip bật bằng chữ",
+  "toml": "[clips]\nenabled = \"yes\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "clips.enabled",
+  "error": "clips.enabled: phải là true hoặc false"
+ },
+ {
+  "name": "ổ đĩa âm",
+  "toml": "[disk]\nmin_free_gb = -1\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "disk.min_free_gb",
+  "error": "disk.min_free_gb: phải là số ≥ 0"
+ },
+ {
+  "name": "ổ đĩa là chữ",
+  "toml": "[disk]\nmin_free_gb = \"5\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "disk.min_free_gb",
+  "error": "disk.min_free_gb: phải là số ≥ 0"
+ },
+ {
+  "name": "thông báo bằng số",
+  "toml": "[notify]\nmacos = 1\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "notify.macos",
+  "error": "notify.macos: phải là true hoặc false"
+ },
+ {
+  "name": "tự tải bằng chữ",
+  "toml": "[playback]\nauto = \"on\"\n\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "playback.auto",
+  "error": "playback.auto: phải là true hoặc false"
+ },
+ {
+  "name": "không có camera",
+  "toml": "data_dir = \"data\"\n",
+  "error_field": "cameras",
+  "error": "cameras: cần ít nhất 1 camera [[cameras]]. Chạy: uv run ezviz-monitor setup"
+ },
+ {
+  "name": "danh sách camera rỗng",
+  "toml": "cameras = []\n",
+  "error_field": "cameras",
+  "error": "cameras: cần ít nhất 1 camera [[cameras]]. Chạy: uv run ezviz-monitor setup"
+ },
+ {
+  "name": "camera không phải bảng",
+  "toml": "cameras = [1]\n",
+  "error_field": "cameras[1]",
+  "error": "cameras[1]: phải là một bảng [[cameras]]"
+ },
+ {
+  "name": "tên có dấu",
+  "toml": "[[cameras]]\nname = \"Cửa\"\nserial = \"SERIALC6N\"\ndoor = true\n",
+  "error_field": "cameras[1].name",
+  "error": "cameras[1].name: chỉ gồm chữ không dấu, số, '_' hoặc '-', dài 1–32 ký tự"
+ },
+ {
+  "name": "tên quá dài",
+  "toml": "[[cameras]]\nname = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nserial = \"SERIALC6N\"\ndoor = true\n",
+  "error_field": "cameras[1].name",
+  "error": "cameras[1].name: chỉ gồm chữ không dấu, số, '_' hoặc '-', dài 1–32 ký tự"
+ },
+ {
+  "name": "thiếu tên",
+  "toml": "[[cameras]]\nserial = \"S\"\n",
+  "error_field": "cameras[1].name",
+  "error": "cameras[1].name: chỉ gồm chữ không dấu, số, '_' hoặc '-', dài 1–32 ký tự"
+ },
+ {
+  "name": "tên trùng",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n[[cameras]]\nname = \"C6N\"\nserial = \"KHAC\"\ndoor = true\n",
+  "error_field": "cameras[2].name",
+  "error": "cameras[2].name: tên 'C6N' bị trùng"
+ },
+ {
+  "name": "serial trùng",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n[[cameras]]\nname = \"B\"\nserial = \"SERIALC6N\"\ndoor = true\n",
+  "error_field": "cameras[2].serial",
+  "error": "cameras[2].serial: serial 'SERIALC6N' bị trùng"
+ },
+ {
+  "name": "serial trống",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \" \"\ndoor = true\n",
+  "error_field": "cameras[1].serial",
+  "error": "cameras[1].serial: chưa điền serial"
+ },
+ {
+  "name": "mô tả cửa là số",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\ndoor_description = 5\n",
+  "error_field": "cameras[1].door_description",
+  "error": "cameras[1].door_description: phải là chuỗi"
+ },
+ {
+  "name": "kênh 0",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\nchannel = 0\n",
+  "error_field": "cameras[1].channel",
+  "error": "cameras[1].channel: phải ≥ 1"
+ },
+ {
+  "name": "chu kỳ riêng quá dày",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = 29\n",
+  "error_field": "cameras[2].snapshot_seconds",
+  "error": "cameras[2].snapshot_seconds: phải là 0 (tắt) hoặc ≥ 30"
+ },
+ {
+  "name": "chu kỳ riêng quá dài",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = 86401\n",
+  "error_field": "cameras[2].snapshot_seconds",
+  "error": "cameras[2].snapshot_seconds: phải ≤ 86400"
+ },
+ {
+  "name": "chu kỳ riêng âm",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\nsnapshot_seconds = -5\n",
+  "error_field": "cameras[2].snapshot_seconds",
+  "error": "cameras[2].snapshot_seconds: phải ≥ 0"
+ },
+ {
+  "name": "không camera nào bật",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\nenabled = false\n",
+  "error_field": "cameras",
+  "error": "cameras: cần ít nhất 1 camera có enabled = true"
+ },
+ {
+  "name": "không có camera cửa",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = false\n",
+  "error_field": "cameras.door",
+  "error": "cameras.door: cần đúng 1 camera hướng ra cửa (door = true) trong các camera đang bật, hiện có 0"
+ },
+ {
+  "name": "hai camera cửa",
+  "toml": "[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\ndoor = true\n",
+  "error_field": "cameras.door",
+  "error": "cameras.door: cần đúng 1 camera hướng ra cửa (door = true) trong các camera đang bật, hiện có 2"
+ },
+ {
+  "name": "sai cú pháp: thiếu nháy",
+  "toml": "data_dir = \"data\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ },
+ {
+  "name": "sai cú pháp: khoá lặp",
+  "toml": "data_dir = \"a\"\ndata_dir = \"b\"\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ },
+ {
+  "name": "sai cú pháp: bảng lặp",
+  "toml": "[disk]\n[disk]\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ },
+ {
+  "name": "sai cú pháp: thiếu giá trị",
+  "toml": "data_dir =\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ },
+ {
+  "name": "sai cú pháp: số có 0 đầu",
+  "toml": "retention_days = 030\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ },
+ {
+  "name": "sai cú pháp: thừa chữ",
+  "toml": "retention_days = 30 ngày\n[[cameras]]\nname = \"C6N\"\nserial = \"SERIALC6N\"\ndoor = true\n\n[[cameras]]\nname = \"H3C\"\nserial = \"SERIALH3C\"\n",
+  "error_field": "config.toml",
+  "error": null
+ }
+]
