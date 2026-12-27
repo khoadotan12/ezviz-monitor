@@ -304,21 +304,21 @@ final class AppModel {
         return failure
     }
 
-    /// Lời nhắc trong hộp thoại đặt nghỉ hôm nay: nói rõ video nào sẽ bị xoá và lúc nào.
+    /// Lời nhắc trong hộp thoại đặt nghỉ hôm nay: nói rõ thứ gì sẽ bị xoá và lúc nào.
     var closedTodayWarning: String {
         let n = state?.media?.playbackToday ?? 0
         let past = openingHours?.isPastClosing(Date()) == true
         let time = openingHours?.closingText ?? "13:30"
         let videos = past
-            ? L("Đã qua giờ đóng cửa nên \(n) video hôm nay đã tải sẽ bị xoá NGAY.",
-                "It is past closing time, so \(plural(n, "video")) downloaded today will be deleted NOW.")
-            : L("Nếu tới \(time) chưa bấm Mở cửa lại, video hôm nay đã tải (hiện có \(n)) sẽ bị xoá.",
-                "Unless you reopen before \(time), today's downloaded videos (\(n) so far) will be deleted.")
+            ? L("Đã qua giờ đóng cửa nên \(n) video đã tải và ảnh app tự chụp hôm nay sẽ bị xoá NGAY.",
+                "It is past closing time, so \(plural(n, "video")) downloaded today and today's automatic photos will be deleted NOW.")
+            : L("Nếu tới \(time) chưa bấm Mở cửa lại, video đã tải (hiện có \(n)) và ảnh app tự chụp hôm nay sẽ bị xoá.",
+                "Unless you reopen before \(time), today's downloaded videos (\(n) so far) and automatic photos will be deleted.")
         return L("Tới hết hôm nay app không tự chụp ảnh và không tự tải video; lượt đang tải sẽ dừng.",
                  "For the rest of today the app takes no automatic photos and downloads no video; running downloads stop.")
             + "\n\n" + videos + " "
-            + L("Ảnh và video bạn tải tay sau khi đặt nghỉ vẫn giữ. Mở cửa lại thì app tải lại từ thẻ nhớ, nếu thẻ còn video.",
-                "Photos, and videos you download by hand after this, are kept. If you reopen, the app downloads again from the SD card while the card still has the video.")
+            + L("Ảnh đã xoá không lấy lại được; video thì tải lại được từ thẻ nhớ nếu thẻ còn. Ảnh Chụp ngay, ảnh kèm sự kiện và video bạn tải tay sau khi đặt nghỉ vẫn giữ.",
+                "Deleted photos cannot be recovered; videos can be downloaded again while the SD card still has them. Capture Now photos, event photos and videos you download by hand after this are kept.")
     }
 
     /// Hôm nay quán nghỉ, hoặc mở cửa lại.

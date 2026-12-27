@@ -10,9 +10,12 @@ from pathlib import Path
 import pytest
 
 from ezviz_monitor.monitor.auto_playback import next_run_at
-from ezviz_monitor.monitor.closed_days import ClosedDays, ClosedVideos
+from ezviz_monitor.monitor.closed_days import ClosedDays, ClosedMedia
+from ezviz_monitor.monitor.daily import render_readme
 from ezviz_monitor.status_info import build_state
+from ezviz_monitor.store.events_log import build_record
 from ezviz_monitor.store.state import StateDB
+from ezviz_monitor.store.validate import validate
 from tests.conftest import read_events
 from tests.integration.test_auto_playback import FakeSd, at, enable
 from tests.integration.test_serve import run_server, wait_for
@@ -183,8 +186,9 @@ def saved(project: Path, name: str, when: str) -> Path:
     return path
 
 
-def clearer(app) -> ClosedVideos:  # noqa: ANN001
-    return ClosedVideos(app.config, app.state, app.clock, app.auto_playback)
+def clearer(app) -> ClosedMedia:  # noqa: ANN001
+    return ClosedMedia(app.config, app.state, app.events, app.clock, app.auto_playback,
+                       on_cleared=app.daily.closed_changed)
 
 
 def test_videos_are_deleted_at_closing_time_unless_reopened(make_app, project: Path, clock) -> None:
@@ -269,3 +273,69 @@ def test_state_db_without_new_columns_is_upgraded(tmp_path: Path) -> None:
     state = StateDB(tmp_path / "state.db", today=TODAY)
     assert state.is_closed_day(TODAY) and state.closed_days_to_clear(TODAY) == []
     state.close()
+
+
+# ---------------------------------------------------------------- ảnh tự chụp của ngày nghỉ, câu cho báo cáo (012)
+
+
+def photo(app, project: Path, hhmmss: str, kind: str = "scheduled", source: str = "live") -> tuple[Path, str]:  # noqa: ANN001
+    when = datetime.fromisoformat(f"{TODAY}T{hhmmss}+07:00")
+    rel = f"snapshots/C6N/{TODAY}_{hhmmss.replace(':', '-')}.jpg"
+    path = project / "data" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+    os.utime(path, (when.timestamp(), when.timestamp()))
+    extra = {"event_type": 10120, "event_name": "Có người"} if kind == "event" else {}
+    record = build_record(type=kind, camera="C6N", device_serial="S", when=when, window="customer_count", abnormal=False,
+                          source=source, camera_online=True, image=rel, image_status="ok", **extra)
+    app.events.append(record)
+    return path, record["id"]
+
+
+def test_automatic_photos_are_deleted_and_report_line_is_written(make_app, project: Path, clock) -> None:
+    enable(project)
+    at(clock, "09:00:00")
+    app = make_app(register=False)
+    app.daily.threaded = False
+    auto, auto_id = photo(app, project, "07:41:44")
+    by_hand, _ = photo(app, project, "07:50:00", source="manual")
+    person, _ = photo(app, project, "08:00:00", kind="event")
+    app.closed.change([TODAY], True)
+    later, _ = photo(app, project, "10:00:00")
+    clearer(app).tick()
+    assert auto.exists(), "chưa tới giờ đóng cửa"
+    at(clock, "14:30:00")
+    app.daily.run_day(date.fromisoformat(TODAY), app.config.door_camera)
+    clearer(app).tick()
+    assert not auto.exists()
+    assert by_hand.exists() and person.exists() and later.exists()
+    record = app.events.latest(auto_id)
+    assert (record["image"], record["image_status"]) == (None, "missing")
+    app.daily.tick()  # coverage được ghi lại sau khi dọn
+    coverage = app.events.latest(f"coverage-{TODAY}-C6N")
+    assert coverage["note"] == "Ngày 15/12/2026 quán đóng cửa, không thống kê khách."
+    assert coverage["store_closed"] is True and coverage["scheduled_count"] == 2
+    assert validate(project / "data").ok
+
+
+def test_day_cleared_by_previous_version_still_loses_its_photos(make_app, project: Path, clock) -> None:
+    enable(project)
+    at(clock, "20:00:00")
+    app = make_app(register=False)
+    auto, _ = photo(app, project, "07:41:44")
+    app.closed.change([TODAY], True)
+    app.state.conn.execute("UPDATE closed_day SET videos_cleared = 1")
+    at(clock, "11:00:00", day=TOMORROW)
+    today_photo = project / f"data/snapshots/C6N/{TOMORROW}_10-00-00.jpg"
+    today_photo.write_bytes(b"x")
+    clearer(app).tick()
+    assert not auto.exists() and today_photo.exists()
+
+
+def test_chatgpt_readme_requires_a_closed_day_line(make_app, project: Path, clock) -> None:
+    at(clock, "09:00:00")
+    app = make_app(register=False)
+    app.closed.change([TODAY], True)
+    text = render_readme(app.config, "Asia/Ho_Chi_Minh", app.closed.for_readme())
+    assert f"Ngày quán nghỉ: {TODAY}" in text
+    assert "Ngày DD/MM/YYYY: quán đóng cửa, không thống kê khách." in text

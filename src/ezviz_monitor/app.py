@@ -18,7 +18,7 @@ from ezviz_monitor.monitor.alarms import AlarmService
 from ezviz_monitor.monitor.auto_playback import TICK_SECONDS as AUTO_PLAYBACK_TICK_SECONDS
 from ezviz_monitor.monitor.auto_playback import AutoPlayback, SdRunner
 from ezviz_monitor.monitor.clips import ClipRecorder, ClipService
-from ezviz_monitor.monitor.closed_days import CLEAR_SECONDS, ClosedDays, ClosedVideos
+from ezviz_monitor.monitor.closed_days import CLEAR_SECONDS, ClosedDays, ClosedMedia
 from ezviz_monitor.monitor.daily import DailyJob
 from ezviz_monitor.monitor.health import HealthService
 from ezviz_monitor.monitor.daily_cleanup import DailyCleanup
@@ -169,8 +169,10 @@ def register_jobs(app: App) -> None:
     app.auto_playback.start()
     s.add_job("auto_playback", AUTO_PLAYBACK_TICK_SECONDS, app.auto_playback.tick)
     s.on_wake(app.auto_playback.on_wake)
-    # Ngày nghỉ (010): tới giờ đóng cửa mà chưa mở cửa lại thì xoá video ngày đó đã tải.
-    s.add_job("closed_videos", CLEAR_SECONDS, ClosedVideos(app.config, app.state, app.clock, app.auto_playback).tick)
+    # Ngày nghỉ (010): tới giờ đóng cửa mà chưa mở cửa lại thì xoá video và ảnh định kỳ ngày đó.
+    closed_media = ClosedMedia(app.config, app.state, app.events, app.clock, app.auto_playback,
+                               on_cleared=app.daily.closed_changed)
+    s.add_job("closed_media", CLEAR_SECONDS, closed_media.tick)
     # Dữ liệu cũ: mỗi ngày hỏi một lần, app đồng ý mới xoá (007). Job mỗi giờ chỉ để biết đã sang ngày mới chưa.
     s.add_job("media_cleanup", MEDIA_CLEANUP_SECONDS, app.cleaner.check)
     s.on_wake(app.cleaner.check)

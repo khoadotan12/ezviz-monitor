@@ -43,7 +43,9 @@ TEMPLATE = """\
 3. Một người xuất hiện ở nhiều clip hoặc ảnh liên tiếp chỉ tính **một lần**.
 4. Mỗi clip có `alarm_ids` là các lần camera phát hiện người. Một clip có thể có nhiều người.
 5. Đọc bản ghi `coverage` của ngày đó trước:
-   - `store_closed: true` nghĩa là quán nghỉ cả ngày: trả lời "quán nghỉ", không đếm khách và không tính ngày đó vào trung bình.
+   - `store_closed: true` nghĩa là quán đóng cửa cả ngày (câu giải thích nằm ở `note`). Không đếm khách, không tính ngày đó vào trung bình, không coi là thiếu dữ liệu hay 0 khách.
+   - Báo cáo có ngày đóng cửa thì **bắt buộc** có dòng: "Ngày DD/MM/YYYY: quán đóng cửa, không thống kê khách." Báo cáo nhiều ngày thì ngày đó vẫn có một dòng riêng trong bảng, cột số khách ghi "Đóng cửa".
+   - Đối chiếu thêm danh sách **Ngày quán nghỉ** ở đầu file này: ngày có trong danh sách thì là đóng cửa, kể cả khi chưa có bản ghi `coverage`.
    - `gaps` cho biết khoảng thời gian nào thiếu dữ liệu, và lý do.
    - Nếu `clip_fallback_reason` có giá trị, kiểm tra cả video playback thủ công trước khi dùng ảnh dự phòng. Nêu rõ khoảng giờ còn thiếu.
 6. Trả lời: tổng số khách, số khách theo từng giờ, các khoảng thiếu dữ liệu, và những trường hợp không chắc chắn kèm giờ.
@@ -326,7 +328,7 @@ class DailyJob:
             events_count=len(events_), person_events_count=len(persons), clips_count=len(clips_ok),
             clips_total_s=round(sum(float(r.get("duration_s") or 0) for r in clips_ok), 1),
             scheduled_count=len(scheduled), gaps=gaps, clip_fallback_reason=fallback_reason,
-            **({"store_closed": True} if closed else {}),
+            **({"store_closed": True, "note": f"Ngày {day:%d/%m/%Y} quán đóng cửa, không thống kê khách."} if closed else {}),
         )
         self.events.append(record)
         self.state.upsert_day_job(day_s, camera.name, coverage_written=1)

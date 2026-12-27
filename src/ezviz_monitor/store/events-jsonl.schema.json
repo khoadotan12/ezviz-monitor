@@ -52,7 +52,8 @@
       }
     },
     "clip_fallback_reason": { "type": ["string", "null"] },
-    "store_closed": { "type": "boolean", "description": "coverage: true = quán nghỉ cả ngày (010)" }
+    "store_closed": { "type": "boolean", "description": "coverage: true = quán nghỉ cả ngày (010)" },
+    "note": { "type": "string", "description": "coverage của ngày nghỉ: câu ghi vào báo cáo (012)" }
   },
   "allOf": [
     { "if": { "properties": { "type": { "const": "event" } } },

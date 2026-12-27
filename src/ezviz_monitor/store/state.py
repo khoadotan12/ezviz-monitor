@@ -77,7 +77,8 @@ CREATE TABLE IF NOT EXISTS migrations (
 CREATE TABLE IF NOT EXISTS closed_day (
     date TEXT PRIMARY KEY,
     closed_at TEXT,
-    videos_cleared INTEGER NOT NULL DEFAULT 0
+    videos_cleared INTEGER NOT NULL DEFAULT 0,
+    photos_cleared INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS playback_job (
     date TEXT NOT NULL,
@@ -175,7 +176,8 @@ class StateDB:
         if "last_media_cleanup" not in {row[1] for row in self.conn.execute("PRAGMA table_info(meta)")}:
             self.conn.execute("ALTER TABLE meta ADD COLUMN last_media_cleanup TEXT")
         have = {row[1] for row in self.conn.execute("PRAGMA table_info(closed_day)")}
-        for column, kind in (("closed_at", "TEXT"), ("videos_cleared", "INTEGER NOT NULL DEFAULT 0")):
+        for column, kind in (("closed_at", "TEXT"), ("videos_cleared", "INTEGER NOT NULL DEFAULT 0"),
+                             ("photos_cleared", "INTEGER NOT NULL DEFAULT 0")):
             if column not in have:
                 self.conn.execute(f"ALTER TABLE closed_day ADD COLUMN {column} {kind}")
         self.conn.execute("INSERT OR IGNORE INTO meta (id, first_run_date) VALUES (1, ?)", (today,))
@@ -229,14 +231,14 @@ class StateDB:
         return [r["date"] for r in self._all("SELECT date FROM closed_day WHERE date >= ? ORDER BY date", (since_date,))]
 
     def closed_days_to_clear(self, until_date: str) -> list[dict[str, Any]]:
-        """Ngày nghỉ chưa dọn video đã tải, tới hết `until_date`. Không rõ đặt nghỉ lúc nào thì không dọn."""
-        return self._all("SELECT date, closed_at FROM closed_day WHERE videos_cleared = 0 AND closed_at IS NOT NULL "
-                         "AND date <= ? ORDER BY date", (until_date,))
+        """Ngày nghỉ chưa dọn ảnh hoặc video, tới hết `until_date`. Không rõ đặt nghỉ lúc nào thì không dọn."""
+        return self._all("SELECT date, closed_at FROM closed_day WHERE (videos_cleared = 0 OR photos_cleared = 0) "
+                         "AND closed_at IS NOT NULL AND date <= ? ORDER BY date", (until_date,))
 
     def mark_closed_day_cleared(self, date: str) -> None:
-        """Đã dọn video của ngày nghỉ; quên các khung đã tải để mở cửa lại thì tải lại được từ thẻ nhớ."""
+        """Đã dọn ảnh và video của ngày nghỉ; quên các khung đã tải để mở cửa lại thì tải lại được từ thẻ nhớ."""
         with self._lock:
-            self.conn.execute("UPDATE closed_day SET videos_cleared = 1 WHERE date = ?", (date,))
+            self.conn.execute("UPDATE closed_day SET videos_cleared = 1, photos_cleared = 1 WHERE date = ?", (date,))
             self.conn.execute("DELETE FROM playback_job WHERE date = ?", (date,))
 
     def set_closed_days(self, dates: list[str], closed: bool, at_iso: str) -> None:

@@ -3,7 +3,8 @@
 - Người dùng chọn trong app (nút "Hôm nay nghỉ" hoặc lịch trong Settings); lưu trong state DB, có hiệu lực ngay,
   không phải khởi động lại giám sát.
 - Ngày nghỉ được coi là ngoài giờ suốt cả ngày: vẫn lưu sự kiện và báo camera mất kết nối; chụp tay, tải tay vẫn dùng được.
-- Tới giờ đóng cửa mà vẫn là ngày nghỉ thì xoá video thẻ nhớ của ngày đó đã tải trước lúc đặt nghỉ (`ClosedVideos`).
+- Tới giờ đóng cửa mà vẫn là ngày nghỉ thì xoá video thẻ nhớ và ảnh định kỳ của ngày đó lưu trước lúc đặt nghỉ
+  (`ClosedMedia`).
 - Ngày đã qua được giữ lại để dữ liệu cho ChatGPT ghi đúng là quán nghỉ, không phải thiếu dữ liệu.
 """
 
@@ -11,11 +12,12 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from ezviz_monitor.clock import Clock, date_str, iso, parse_iso
 from ezviz_monitor.config import Config
 from ezviz_monitor.monitor.media_retention import cleanup_media
+from ezviz_monitor.store.events_log import EventsLog
 from ezviz_monitor.store.state import StateDB
 
 if TYPE_CHECKING:
@@ -73,18 +75,23 @@ class ClosedDays:
         return changed
 
 
-class ClosedVideos:
-    """Tới giờ đóng cửa của ngày nghỉ mà chưa mở cửa lại: xoá video thẻ nhớ của ngày đó, một lần.
+class ClosedMedia:
+    """Tới giờ đóng cửa của ngày nghỉ mà chưa mở cửa lại: xoá thứ app lỡ tự thu của ngày đó, một lần.
 
-    Chỉ xoá file lưu trước lúc đặt nghỉ. Sau lúc đó app không tự tải nữa, nên file mới hơn là do người dùng tải tay: giữ lại.
-    Ảnh, clip và events.jsonl không bị đụng tới. App không chạy lúc đóng cửa thì xoá ở lần chạy sau.
+    - Video thẻ nhớ lưu trước lúc đặt nghỉ. Sau lúc đó app không tự tải nữa, nên file mới hơn là do người dùng tải tay.
+    - Ảnh định kỳ app tự chụp trước lúc đặt nghỉ. Dòng của ảnh trong events.jsonl được ghi lại là `missing`.
+    Giữ nguyên: ảnh Chụp ngay, ảnh kèm sự kiện (có người, chuyển động) và clip.
+    App không chạy lúc đóng cửa thì xoá ở lần chạy sau.
     """
 
-    def __init__(self, config: Config, state: StateDB, clock: Clock, auto: AutoPlayback) -> None:
+    def __init__(self, config: Config, state: StateDB, events: EventsLog, clock: Clock, auto: AutoPlayback,
+                 on_cleared: Callable[[list[str]], None] | None = None) -> None:
         self.config = config
         self.state = state
+        self.events = events
         self.clock = clock
         self.auto = auto
+        self.on_cleared = on_cleared
 
     def tick(self) -> None:
         now = self.clock.now()
@@ -94,12 +101,28 @@ class ClosedVideos:
                 continue
             if self.auto.downloading(row["date"]):
                 continue  # lượt vừa bị dừng còn đang đóng file: chờ lượt sau
-            saved_before = (parse_iso(row["closed_at"]) + CLEAR_MARGIN).timestamp()
-            result = cleanup_media(self.config.data_dir, [day], roots=("playback",), saved_before=saved_before)
+            before = parse_iso(row["closed_at"]) + CLEAR_MARGIN
+            videos = cleanup_media(self.config.data_dir, [day], roots=("playback",), saved_before=before.timestamp())
+            photos = self._clear_photos(day, before)
             self.state.mark_closed_day_cleared(row["date"])
-            if result.files:
-                log.info("Quán nghỉ ngày %s: đã xoá %d video đã tải (%.1f MB)", f"{day:%d/%m}", len(result.files),
-                         result.bytes / 1024**2)
-                for camera in sorted({p.relative_to(self.config.data_dir).parts[1] for p in result.files}):
-                    if self.auto.on_saved:
-                        self.auto.on_saved(camera, row["date"])  # app làm mới danh sách video
+            if videos.files or photos:
+                log.info("Quán nghỉ ngày %s: đã xoá %d video và %d ảnh tự chụp", f"{day:%d/%m}", len(videos.files), photos)
+            for camera in sorted({p.relative_to(self.config.data_dir).parts[1] for p in videos.files}):
+                if self.auto.on_saved:
+                    self.auto.on_saved(camera, row["date"])  # app làm mới danh sách video
+            if self.on_cleared:
+                self.on_cleared([row["date"]])
+
+    def _clear_photos(self, day: date, before: datetime) -> int:
+        data = self.config.data_dir
+        taken = [r for r in self.events.records()
+                 if r.get("type") == "scheduled" and r.get("source") == "live" and r.get("date") == date_str(day)
+                 and r.get("image_status") == "ok" and r.get("image") and parse_iso(r["timestamp"]) < before]
+        if not taken:
+            return 0
+        result = cleanup_media(data, [day], roots=("snapshots",), saved_before=before.timestamp(),
+                               only={data / r["image"] for r in taken})
+        for record in taken:
+            if not (data / record["image"]).exists():
+                self.events.append({**record, "image": None, "image_status": "missing"})
+        return len(result.files)

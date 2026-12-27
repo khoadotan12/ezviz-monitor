@@ -58,8 +58,8 @@ private struct StatusHeader: View {
                            "No automatic photos or video downloads. You can still capture and download by hand."))
                         .font(.callout).foregroundStyle(.secondary)
                     if let hours = model.openingHours, !hours.isPastClosing(Date()) {
-                        Text(L("Tới \(hours.closingText) chưa mở cửa lại thì video hôm nay đã tải sẽ bị xoá.",
-                               "Today's downloaded videos will be deleted at \(hours.closingText) unless you reopen."))
+                        Text(L("Tới \(hours.closingText) chưa mở cửa lại thì video và ảnh tự chụp hôm nay sẽ bị xoá.",
+                               "Today's videos and automatic photos will be deleted at \(hours.closingText) unless you reopen."))
                             .font(.callout).foregroundStyle(.orange)
                     }
                 }

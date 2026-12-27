@@ -299,8 +299,8 @@ private struct ClosedDaysSection: View {
                     Button(L("Bỏ", "Remove")) { change(range.days, false) }.disabled(locked)
                 }
             }
-            Text(L("Ngày nghỉ app không tự chụp ảnh và không tự tải video; sự kiện camera vẫn được lưu. Tới giờ đóng cửa mà vẫn là ngày nghỉ thì video ngày đó đã tải trước khi đặt nghỉ bị xoá. Có hiệu lực ngay, không cần bấm Lưu.",
-                   "On closed days the app takes no automatic photos and downloads no video; camera events are still saved. If the day is still closed at closing time, videos of that day downloaded before you marked it closed are deleted. Takes effect immediately, no need to click Save."))
+            Text(L("Ngày nghỉ app không tự chụp ảnh và không tự tải video; sự kiện camera vẫn được lưu. Tới giờ đóng cửa mà vẫn là ngày nghỉ thì video và ảnh tự chụp của ngày đó có trước khi đặt nghỉ bị xoá. Có hiệu lực ngay, không cần bấm Lưu.",
+                   "On closed days the app takes no automatic photos and downloads no video; camera events are still saved. If the day is still closed at closing time, that day's videos and automatic photos from before you marked it closed are deleted. Takes effect immediately, no need to click Save."))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .confirmationDialog(L("Hôm nay quán nghỉ?", "Closed today?"), isPresented: $confirmToday) {

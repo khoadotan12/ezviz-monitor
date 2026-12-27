@@ -115,9 +115,9 @@ Ngày quán đóng cửa thì app mở lên cũng không tự chụp ảnh và k
 - **Tổng quan → Hôm nay nghỉ**: cho hôm nay. Lượt video đang tải sẽ dừng. **Mở cửa lại** thì app chụp tiếp và tải bù video các khung đã qua.
 - **Tổng quan → Đặt lịch nghỉ…** (hoặc Settings → Lịch chụp → Ngày nghỉ): chọn từ ngày – đến hết ngày trong vòng một năm tới, bỏ lúc nào cũng được.
 
-**Video của ngày nghỉ bị xoá sau giờ đóng cửa.** Tới 13:30 mà chưa bấm Mở cửa lại thì app xoá video thẻ nhớ của ngày đó đã tải trước lúc đặt nghỉ; đặt nghỉ sau 13:30 thì xoá ngay. App không chạy lúc 13:30 thì xoá ở lần chạy sau. Ảnh, clip, `events.jsonl` và video tải tay sau lúc đặt nghỉ được giữ. Mở cửa lại sau khi đã xoá, trong cùng ngày, thì app tải lại từ thẻ nhớ nếu thẻ còn video.
+**Video và ảnh tự chụp của ngày nghỉ bị xoá sau giờ đóng cửa.** Tới 13:30 mà chưa bấm Mở cửa lại thì app xoá video thẻ nhớ và ảnh định kỳ của ngày đó lưu trước lúc đặt nghỉ; đặt nghỉ sau 13:30 thì xoá ngay. App không chạy lúc 13:30 thì xoá ở lần chạy sau. Ảnh Chụp ngay, ảnh kèm sự kiện, clip và video tải tay sau lúc đặt nghỉ được giữ. Dòng của ảnh đã xoá trong `events.jsonl` được ghi lại là `image_status: "missing"`; ảnh định kỳ đã xoá không lấy lại được. Mở cửa lại sau khi đã xoá, trong cùng ngày, thì app tải lại từ thẻ nhớ nếu thẻ còn video.
 
-Ngày nghỉ được coi là ngoài giờ cả ngày: sự kiện và cảnh báo vẫn như ngoài giờ, Chụp ngay và tải tay vẫn dùng được. Khung video còn dở của ngày trước đó chờ tới ngày mở cửa kế tiếp mới tải. Dữ liệu cho ChatGPT ghi rõ ngày nghỉ (`store_closed: true` trong bản ghi `coverage`, và danh sách trong README) để không bị hiểu là thiếu dữ liệu.
+Ngày nghỉ được coi là ngoài giờ cả ngày: sự kiện và cảnh báo vẫn như ngoài giờ, Chụp ngay và tải tay vẫn dùng được. Khung video còn dở của ngày trước đó chờ tới ngày mở cửa kế tiếp mới tải. Dữ liệu cho ChatGPT ghi rõ ngày nghỉ: bản ghi `coverage` có `store_closed: true` và `note` "Ngày 26/12/2026 quán đóng cửa, không thống kê khách.", README có danh sách ngày nghỉ và yêu cầu báo cáo phải có dòng đó.
 
 ### Ảnh định kỳ
 
