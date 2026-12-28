@@ -16,6 +16,9 @@ private actor FakeCloud: HTTPTransport {
         return (200, Data(first.utf8))
     }
 
+    func get(_ url: String) async throws -> HTTPReply { HTTPReply(status: 404, body: Data()) }
+    func upload(_ url: String, form: [String: String], files: [UploadFile]) async throws -> (status: Int, body: Data) { (404, Data()) }
+
     func count(_ path: String) -> Int { calls.filter { $0.path == path }.count }
 }
 

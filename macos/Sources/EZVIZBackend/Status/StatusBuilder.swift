@@ -3,14 +3,24 @@ import Foundation
 /// Số liệu cho Tổng quan và `status --json`, cùng nội dung với `status_info.py` (002 contracts/ipc.md). Chỉ đọc.
 public struct StatusBuilder {
     let config: Config
-    let state: StateReader
+    let state: StateQuery
     let now: Date
+    let live: Live?
     private var today: String { ShopTime.day(now) }
 
-    public init(config: Config, state: StateReader, now: Date = Date()) {
+    /// Phần chỉ tiến trình đang giám sát biết.
+    public struct Live {
+        var startedAt: Date?
+        var nextCapture: (Camera) -> Date? = { _ in nil }
+        var cleanupPrompt: JSONValue = .null
+        var storageBytes: Int?
+    }
+
+    public init(config: Config, state: StateQuery, now: Date = Date(), live: Live? = nil) {
         self.config = config
         self.state = state
         self.now = now
+        self.live = live
     }
 
     public func isOpen(closedToday: Bool) -> Bool {
@@ -18,13 +28,14 @@ public struct StatusBuilder {
         return !closedToday && minute >= config.schedule.openStart && minute < config.schedule.openEnd
     }
 
-    /// Message `state` khi không có tiến trình giám sát trong tay.
+    /// Nội dung message `state`; không có `live` thì là số liệu lúc giám sát không chạy.
     public func snapshot() throws -> [String: JSONValue] {
         let data = DataFolder(config.dataDir)
         let closed = try state.closedDays(since: today)
         let closedToday = closed.contains(today)
         let nextRun = try nextPlaybackRun()
-        let cameras = try config.cameras.map { cam -> JSONValue in
+        let next = config.cameras.map { cam in live?.nextCapture(cam) }
+        let cameras = try zip(config.cameras, next).map { cam, nextCapture -> JSONValue in
             let row = try state.camera(serial: cam.serial)
             var image = text(row["last_capture_image"])
             // Ảnh cũ có thể đã bị dọn: dùng ảnh mới nhất còn lại.
@@ -41,7 +52,7 @@ public struct StatusBuilder {
                 "snapshot_seconds": .int(cam.snapshotInterval(config.schedule)),
                 "last_capture_at": .opt(text(row["last_capture_at"]) ?? DataFolder.captureTime(image)),
                 "last_capture_image": .opt(image),
-                "next_capture_at": .null,
+                "next_capture_at": .opt(nextCapture.map(ShopTime.iso)),
                 "last_error": row["last_capture_error"] ?? .null,
                 "sd": .string(Self.sdText(row)),
                 "auto_playback": try playback(cam, nextRun: nextRun),
@@ -49,7 +60,7 @@ public struct StatusBuilder {
         }
         return [
             "ts": .string(ShopTime.iso(now)),
-            "started_at": .null,
+            "started_at": .opt(live?.startedAt.map(ShopTime.iso)),
             "mode": .string(isOpen(closedToday: closedToday) ? "business_hours" : "after_hours"),
             "closed_today": .bool(closedToday),
             "closed_days": .strings(closed),
@@ -57,11 +68,11 @@ public struct StatusBuilder {
             "open_end": .string(Schedule.hhmm(config.schedule.openEnd)),
             "timezone": .string(ShopTime.zoneName),
             "last_sync_at": .opt(try state.latestPollAt().flatMap { ShopTime.parse($0) == nil ? nil : $0 }),
-            "next_capture_at": .null,
+            "next_capture_at": .opt(next.compactMap { $0 }.min().map(ShopTime.iso)),
             "today": .object(data.todayCounts(today)),
             "media": .object(data.mediaCounts(today: today, retentionDays: config.mediaRetentionDays)),
-            "cleanup_prompt": .null,
-            "storage_bytes": .int(data.storageBytes()),
+            "cleanup_prompt": live?.cleanupPrompt ?? .null,
+            "storage_bytes": .int(live?.storageBytes ?? data.storageBytes()),
             "data_dir": .string(config.dataDir),
             "cameras": .array(cameras),
             "clips": try clips(),
@@ -86,7 +97,7 @@ public struct StatusBuilder {
     private func text(_ value: JSONValue?) -> String? { value?.string.flatMap { $0.isEmpty ? nil : $0 } }
     private func flag(_ value: JSONValue?) -> JSONValue { value?.looseInt.map { .bool($0 != 0) } ?? .null }
 
-    static func sdText(_ row: StateReader.Row) -> String {
+    static func sdText(_ row: StateQuery.Row) -> String {
         guard row["disk_ok"]?.looseInt != nil else { return "chưa kiểm tra" }
         let num = row["disk_num"]?.looseInt ?? 0
         if num == 0 { return "không có thẻ" }
@@ -128,7 +139,7 @@ public struct StatusBuilder {
         return nil
     }
 
-    private func gaps(_ rows: [StateReader.Row]) -> [String] {
+    private func gaps(_ rows: [StateQuery.Row]) -> [String] {
         var spans: [(Date, Date)] = []
         for row in rows {
             guard let missing = row["missing"]?.string, let list = try? JSONValue.parse(Data(missing.utf8)).array else { continue }
@@ -147,8 +158,8 @@ public struct StatusBuilder {
 
     private func playback(_ cam: Camera, nextRun: String?) throws -> JSONValue {
         let jobs = try state.playbackJobs(camera: cam.name, since: ShopTime.shift(today, by: -3))
-        func status(_ r: StateReader.Row) -> String { r["status"]?.string ?? "" }
-        func str(_ r: StateReader.Row, _ k: String) -> String { r[k]?.string ?? "" }
+        func status(_ r: StateQuery.Row) -> String { r["status"]?.string ?? "" }
+        func str(_ r: StateQuery.Row, _ k: String) -> String { r[k]?.string ?? "" }
         let finished = jobs.filter { ["done", "partial", "failed"].contains(status($0)) && text($0["finished_at"]) != nil }
         let last = finished.max { a, b in
             (str(a, "finished_at"), str(a, "date"), str(a, "window_start")) < (str(b, "finished_at"), str(b, "date"), str(b, "window_start"))

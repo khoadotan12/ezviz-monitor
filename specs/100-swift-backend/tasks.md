@@ -55,23 +55,23 @@
 
 **Independent Test**: test giả lập camera qua mọi tình huống đã có ở tests/integration của bản cũ.
 
-- [ ] T022 [P] [US2] Ghi state DB (cùng `SCHEMA`, quyền 0600) và khoá `run.lock` chung với bản cũ (FR-S07) trong macos/Sources/EZVIZBackend/Store/StateStore.swift
-- [ ] T023 [P] [US2] Ghi `events.jsonl`, lưu ảnh, tên file, README cho ChatGPT, kiểm bằng schema của 001 (FR-S01) trong macos/Sources/EZVIZBackend/Store/EventsWriter.swift
-- [ ] T024 [P] [US2] Log xoay vòng có che secret (FR-S06) trong macos/Sources/EZVIZBackend/Support/LogFile.swift
-- [ ] T025 [US2] Bộ lập lịch, giờ mở cửa, Mac ngủ/thức trong macos/Sources/EZVIZBackend/Monitor/Scheduler.swift
-- [ ] T026 [US2] Lệnh chụp của client EZVIZ; chụp định kỳ và Chụp ngay (002, 005) trong macos/Sources/EZVIZBackend/Monitor/Snapshots.swift
-- [ ] T027 [US2] Lệnh lấy sự kiện của client EZVIZ; lấy sự kiện, chống trùng, ảnh kèm sự kiện trong macos/Sources/EZVIZBackend/Monitor/Alarms.swift
-- [ ] T028 [US2] Tình trạng camera, thẻ nhớ, ổ đĩa trong macos/Sources/EZVIZBackend/Monitor/Health.swift
-- [ ] T029 [US2] Thông báo macOS, Telegram, hàng đợi gửi lại trong macos/Sources/EZVIZBackend/Notify/Dispatcher.swift
-- [ ] T030 [US2] Ngày nghỉ: đặt/bỏ, xoá ảnh và video lúc đóng cửa (010, 012) trong macos/Sources/EZVIZBackend/Monitor/ClosedDays.swift
-- [ ] T031 [US2] Hỏi trước khi dọn, dọn N-4 và cũ hơn (005, 007, 008) trong macos/Sources/EZVIZBackend/Monitor/Cleanup.swift
-- [ ] T032 [US2] Bản ghi coverage hằng ngày, câu "quán đóng cửa" (012) trong macos/Sources/EZVIZBackend/Monitor/DailyJob.swift
-- [ ] T033 [US2] `serve` theo ipc.md của 002, dừng khi EOF hoặc mất tiến trình cha (SC-S07) trong macos/Sources/EZVIZBackend/Serve/Serve.swift
-- [ ] T034 [US2] `settings set` giữ chú thích, `telegram-link`, cập nhật `config.toml` một lần của 005 trong macos/Sources/EZVIZBackend/Config/SettingsWriter.swift
-- [ ] T035 [US2] Chuyển lệnh `migrate-launchagent [--check]` (002 FR-108, FR-S16) trong macos/Sources/EZVIZBackend/Config/LaunchAgent.swift
-- [ ] T036 [US2] Hành vi của 005, 007–012 (FR-S05): test giả lập tương ứng từng file ở tests/integration của bản cũ trong macos/Tests/EZVIZBackendTests/Monitor/
-- [ ] T037 [US2] Test mọi câu của bản Swift có bản tiếng Anh (FR-S04) trong macos/Tests/EZVIZBackendTests/MessageCatalogTests.swift
-- [ ] T038 [US2] Chạy `serve` với thư mục riêng, tắt thông báo, ngoài giờ mở cửa (FR-S09, FR-S10, SC-S05), ghi vào specs/100-swift-backend/parity-log.md
+- [x] T022 [P] [US2] Ghi state DB (cùng `SCHEMA`, quyền 0600) và khoá `run.lock` chung với bản cũ (FR-S07) trong macos/Sources/EZVIZBackend/Store/StateStore.swift
+- [x] T023 [P] [US2] Ghi `events.jsonl`, lưu ảnh, tên file, README cho ChatGPT, kiểm bằng schema của 001 (FR-S01) trong macos/Sources/EZVIZBackend/Store/ (EventsLog.swift, MediaStore.swift, ChatGPTReadme.swift)
+- [x] T024 [P] [US2] Log xoay vòng có che secret (FR-S06) trong macos/Sources/EZVIZBackend/Support/LogFile.swift
+- [x] T025 [US2] Bộ lập lịch, giờ mở cửa, Mac ngủ/thức trong macos/Sources/EZVIZBackend/Monitor/Scheduler.swift
+- [x] T026 [US2] Lệnh chụp của client EZVIZ; chụp định kỳ và Chụp ngay (002, 005) trong macos/Sources/EZVIZBackend/Monitor/Snapshots.swift
+- [x] T027 [US2] Lệnh lấy sự kiện của client EZVIZ; lấy sự kiện, chống trùng, ảnh kèm sự kiện trong macos/Sources/EZVIZBackend/Monitor/Alarms.swift
+- [x] T028 [US2] Tình trạng camera, thẻ nhớ, ổ đĩa trong macos/Sources/EZVIZBackend/Monitor/Health.swift
+- [x] T029 [US2] Thông báo macOS, Telegram, hàng đợi gửi lại trong macos/Sources/EZVIZBackend/Notify/Dispatcher.swift
+- [x] T030 [US2] Ngày nghỉ: đặt/bỏ, xoá ảnh và video lúc đóng cửa (010, 012) trong macos/Sources/EZVIZBackend/Monitor/ClosedDays.swift
+- [x] T031 [US2] Hỏi trước khi dọn, dọn N-4 và cũ hơn (005, 007, 008) trong macos/Sources/EZVIZBackend/Monitor/Cleanup.swift
+- [x] T032 [US2] Bản ghi coverage hằng ngày, câu "quán đóng cửa" (012) trong macos/Sources/EZVIZBackend/Monitor/DailyJob.swift
+- [x] T033 [US2] `serve` theo ipc.md của 002, dừng khi EOF hoặc mất tiến trình cha (SC-S07) trong macos/Sources/EZVIZBackend/Serve/Serve.swift
+- [x] T034 [US2] `settings set` giữ chú thích, `telegram-link`, cập nhật `config.toml` một lần của 005 trong macos/Sources/EZVIZBackend/Config/SettingsWriter.swift
+- [x] T035 [US2] Chuyển lệnh `migrate-launchagent [--check]` (002 FR-108, FR-S16) trong macos/Sources/EZVIZBackend/Config/LaunchAgent.swift
+- [x] T036 [US2] Hành vi của 005, 007–012 (FR-S05): test giả lập tương ứng từng file ở tests/integration của bản cũ trong macos/Tests/EZVIZBackendTests/Monitor/
+- [x] T037 [US2] Test mọi câu của bản Swift có bản tiếng Anh (FR-S04) trong macos/Tests/EZVIZBackendTests/MessageCatalogTests.swift
+- [ ] T038 [US2] Chạy `serve` với thư mục riêng, tắt thông báo, ngoài giờ mở cửa (FR-S09, FR-S10, SC-S05), ghi vào specs/100-swift-backend/parity-log.md — đã chạy với chụp ảnh tắt; còn thử chụp thật sau giờ đóng cửa
 
 ## Phase 5: User Story 3 - Bản mới tải video thẻ nhớ (P3)
 

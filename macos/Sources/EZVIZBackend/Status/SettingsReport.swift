@@ -3,7 +3,7 @@ import Foundation
 /// Các lệnh một lần chỉ đọc cho cửa sổ Settings (002 contracts/ipc.md).
 public enum SettingsReport {
     /// `settings get`: cấu hình đang dùng; secret chỉ báo đã điền hay chưa.
-    public static func settings(paths: Paths, state: StateReader) throws -> [String: JSONValue] {
+    public static func settings(paths: Paths, state: StateQuery) throws -> [String: JSONValue] {
         let config = try Config.load(project: paths.project)
         let env = DotEnv.load(project: paths.project)
         func filled(_ key: String) -> Bool { !(env[key] ?? "").isEmpty }

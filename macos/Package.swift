@@ -15,6 +15,6 @@ let package = Package(
         .target(name: "EZVIZBackend"),
         .executableTarget(name: "ezviz-backend", dependencies: ["EZVIZBackend"]),
         .testTarget(name: "EZVIZMonitorCoreTests", dependencies: ["EZVIZMonitorCore"]),
-        .testTarget(name: "EZVIZBackendTests", dependencies: ["EZVIZBackend"]),
+        .testTarget(name: "EZVIZBackendTests", dependencies: ["EZVIZBackend", "EZVIZMonitorCore"]),
     ]
 )

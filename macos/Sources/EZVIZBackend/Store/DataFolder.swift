@@ -106,11 +106,13 @@ public struct DataFolder {
         return ShopTime.make(text) == nil ? nil : text
     }
 
-    public func freeGB() -> Double? {
+    public func freeGB() -> Double? { exactFreeGB().map { ($0 * 10).rounded() / 10 } }
+
+    func exactFreeGB() -> Double? {
         var dir = path
         while !FileManager.default.fileExists(atPath: dir), dir != "/" { dir = (dir as NSString).deletingLastPathComponent }
         var info = statfs()
         guard statfs(dir, &info) == 0 else { return nil }
-        return (Double(info.f_bavail) * Double(info.f_bsize) / 1_073_741_824 * 10).rounded() / 10
+        return Double(info.f_bavail) * Double(info.f_bsize) / 1_073_741_824
     }
 }

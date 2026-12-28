@@ -75,6 +75,20 @@ public enum ShopTime {
         return date
     }
 
+    public static func at(_ day: String, minutes: Int) -> Date { date(day: day, minutes: minutes) ?? .distantPast }
+
+    static func hm(_ date: Date) -> String { String(naive(date).dropFirst(11).prefix(5)) }
+    static func hms(_ date: Date) -> String { String(naive(date).dropFirst(11)) }
+    /// "15/12"
+    static func dm(_ date: Date) -> String { dm(day: day(date)) }
+    static func dm(day: String) -> String { "\(day.suffix(2))/\(day.dropFirst(5).prefix(2))" }
+    /// "15/12/2026"
+    static func dmy(day: String) -> String { dm(day: day) + "/" + day.prefix(4) }
+    /// Tên file ảnh: 2026-12-15_22-31-05.
+    static func stamp(_ date: Date) -> String {
+        naive(date).replacingOccurrences(of: "T", with: "_").replacingOccurrences(of: ":", with: "-")
+    }
+
     /// "HH:MM", thêm giây nếu khác 0.
     public static func clock(_ date: Date) -> String {
         let t = naive(date).dropFirst(11)

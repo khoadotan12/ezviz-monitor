@@ -14,6 +14,8 @@ public struct Secrets: Sendable {
     public let appKey: String
     public let appSecret: String
     public let apiBase: String
+    public var telegramToken = ""
+    public var telegramChat = ""
 
     public static func load(project: String) throws -> Secrets {
         let env = DotEnv.load(project: project)
@@ -28,7 +30,8 @@ public struct Secrets: Sendable {
         let key = try required("EZVIZ_APP_KEY"), secret = try required("EZVIZ_APP_SECRET")
         var base = env["EZVIZ_API_BASE"].flatMap { $0.isEmpty ? nil : $0 } ?? defaultAPIBase
         while base.hasSuffix("/") { base.removeLast() }
-        return Secrets(appKey: key, appSecret: secret, apiBase: base)
+        return Secrets(appKey: key, appSecret: secret, apiBase: base, telegramToken: env["TELEGRAM_BOT_TOKEN"] ?? "",
+                       telegramChat: env["TELEGRAM_CHAT_ID"] ?? "")
     }
 }
 
@@ -96,6 +99,12 @@ public struct Config: Equatable, Sendable {
     public var cameras: [Camera] = []
 
     public var enabledCameras: [Camera] { cameras.filter(\.enabled) }
+    public func camera(named name: String) throws -> Camera {
+        guard let cam = cameras.first(where: { $0.name == name }) else {
+            throw ConfigError("cameras", "không có camera tên '\(name)' trong config.toml")
+        }
+        return cam
+    }
     public var doorCamera: Camera? { enabledCameras.first(where: \.door) }
     public var autoPlaybackCameras: [Camera] { playbackAuto ? enabledCameras.filter(\.autoPlayback) : [] }
 
