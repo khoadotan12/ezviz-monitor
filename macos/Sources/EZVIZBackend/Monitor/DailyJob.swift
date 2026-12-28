@@ -1,6 +1,6 @@
 import Foundation
 
-/// Kết quả cắt clip của một ngày. Ghi clip bằng ffmpeg sẽ có ở bước 3 (T041).
+/// Kết quả cắt clip của một ngày.
 struct ClipResult {
     var total = 0
     var done = 0
@@ -10,16 +10,19 @@ struct ClipResult {
 
 /// Việc sau giờ đóng cửa: clip, bản ghi `coverage` của ngày (001 US7, 010, 012).
 final class DailyJob {
-    typealias Span = (start: Date, end: Date)
-    typealias Clips = (_ day: String, _ camera: Camera) async throws -> ClipResult
+    typealias Span = ClipPlan.Span
     private static let log = Log("monitor.daily")
+    private static let clipLog = Log("monitor.clips")
     private static let maxAttempts = 3
     private static let retryAfter: TimeInterval = 30 * 60
     private static let lookbackDays = 7
 
     private let c: Context
-    private let clips: Clips?
-    init(_ context: Context, clips: Clips? = nil) { c = context; self.clips = clips }
+    private let clips: ClipSource?
+    /// Lượt cắt clip đang chạy ngoài vòng giám sát.
+    private struct Running { let day: String, camera: Camera, attempts: Int, job: ClipJob; var result: ClipResult; var unavailable = 0 }
+    private var running: Running?
+    init(_ context: Context, clips: ClipSource? = nil) { c = context; self.clips = clips }
 
     private func later() -> JSONValue { .string(ShopTime.iso(c.clock.now().addingTimeInterval(Self.retryAfter))) }
 
@@ -56,21 +59,31 @@ final class DailyJob {
         }
     }
 
-    func tick() async throws {
+    func tick() throws {
+        if running != nil { return try collect() }
         guard let door = c.config.doorCamera, let day = try dueDay(door) else { return }
-        do { try await run(day, door) } catch {
-            if Task.isCancelled { return }  // đang thoát: lần chạy sau `recover()` tính lượt này
+        do { try run(day, door) } catch {
             Self.log.error("Job buổi sáng ngày \(day) lỗi: \(error)")
             try c.state.updateDayJob(day, camera: door.name, ["clips_status": .string("partial"), "next_attempt_at": later()])
         }
     }
 
-    private func run(_ day: String, _ camera: Camera) async throws {
-        let now = JSONValue.string(ShopTime.iso(c.clock.now()))
+    /// Đang thoát: huỷ clip đang cắt, vẫn ghi clip đã xong. Lần chạy sau `recover()` tính lượt này.
+    func stop() async {
+        guard let job = running?.job else { return }
+        job.cancel()
+        await job.wait()
+        do { try record(job.take().made) } catch { Self.log.error("Không ghi được clip đã cắt: \(error)") }
+        running = nil
+    }
+
+    func waitForClips() async { await running?.job.wait() }
+
+    private func run(_ day: String, _ camera: Camera) throws {
         if c.modes.isClosed(day) {
             try c.state.updateDayJob(day, camera: camera.name, [
                 "clips_status": .string("done"), "clips_total": .int(0), "clips_done": .int(0), "fallback_reason": .null,
-                "next_attempt_at": .null, "summary_sent_at": now,
+                "next_attempt_at": .null, "summary_sent_at": .string(ShopTime.iso(c.clock.now())),
             ])
             try writeCoverage(day, camera, fallback: nil)
             Self.log.info("Ngày \(day) quán nghỉ: đã ghi vào events.jsonl")
@@ -78,7 +91,61 @@ final class DailyJob {
         }
         let attempts = (try c.state.dayJob(day, camera: camera.name)?["attempts"]?.looseInt ?? 0) + 1
         try c.state.updateDayJob(day, camera: camera.name, ["clips_status": .string("running"), "clips_done": .int(0)])
-        let result = try await makeClips(day, camera)
+        let windows = clipWindows(day, camera)
+        var result = ClipResult(total: windows.count)
+        if windows.isEmpty { return try complete(day, camera, attempts, result) }
+        guard c.config.clips.enabled, let clips, clips.available() else {
+            result.fallback = c.config.clips.enabled ? "ffmpeg_missing" : "clips_disabled"
+            return try complete(day, camera, attempts, result)
+        }
+        let items = try windows.map { ($0, path: "\(c.config.dataDir)/" + (try c.media.newName(kind: "clips", camera: camera.name, when: $0.start, type: "mp4"))) }
+        let job = ClipJob(camera, items, concurrent: c.config.clips.maxConcurrent, record: clips.begin())
+        running = Running(day: day, camera: camera, attempts: attempts, job: job, result: result)
+    }
+
+    private func collect() throws {
+        guard let job = running?.job else { return }
+        let (made, ended) = job.take()
+        try record(made)
+        guard let r = running else { return }
+        if !ended {
+            if !made.isEmpty { try c.state.updateDayJob(r.day, camera: r.camera.name, ["clips_done": .int(r.result.done), "clips_total": .int(job.total)]) }
+            return
+        }
+        running = nil
+        var result = r.result
+        if result.done == 0, result.failed > 0, r.unavailable == result.failed { result.fallback = "playback_unavailable" }
+        try complete(r.day, r.camera, r.attempts, result)
+    }
+
+    private func record(_ made: [ClipJob.Made]) throws {
+        guard let camera = running?.camera else { return }
+        for m in made {
+            let w = m.window, name = String(m.path.dropFirst(c.config.dataDir.count + 1)), length = m.seconds ?? w.seconds
+            try c.events.append(.make(
+                id: Self.clipID(camera.name, w.start), type: "video_clip", camera: camera, when: w.start, window: Modes.open, abnormal: false,
+                source: "daily_job", online: nil, [
+                    "clip": m.seconds == nil ? .null : .string(name), "clip_start": .string(ShopTime.iso(w.start)), "clip_end": .string(ShopTime.iso(w.end)),
+                    "duration_s": .double((max(length, 0.1) * 10).rounded() / 10), "alarm_ids": .strings(w.alarmIDs),
+                    "clip_status": .string(m.seconds == nil ? "failed" : "ok"),
+                ]))
+            if m.seconds == nil {
+                running?.result.failed += 1
+                if m.unavailable { running?.unavailable += 1 }
+                Self.clipLog.warning("Clip \(camera.name) \(PlaybackDownloader.range((w.start, w.end))) lỗi: \(m.error)")
+            } else {
+                running?.result.done += 1
+                Self.clipLog.info("Clip \(camera.name) \(name) (\(Int(length.rounded()))s, \(w.alarmIDs.count) lượt người)")
+            }
+        }
+    }
+
+    static func clipID(_ camera: String, _ start: Date) -> String {
+        "clip-\(camera)-" + ShopTime.naive(start).replacingOccurrences(of: "T", with: "-").replacingOccurrences(of: ":", with: "")
+            .replacingOccurrences(of: #"^(\d{4})-(\d{2})-(\d{2})"#, with: "$1$2$3", options: .regularExpression)
+    }
+
+    private func complete(_ day: String, _ camera: Camera, _ attempts: Int, _ result: ClipResult) throws {
         let status: String
         var next = JSONValue.null
         if ["clips_disabled", "ffmpeg_missing"].contains(result.fallback) {
@@ -98,66 +165,27 @@ final class DailyJob {
         try writeCoverage(day, camera, fallback: result.fallback)
         // Không gửi tin tổng kết nữa (005 §5) nhưng vẫn đánh dấu đã xử lý.
         if (try c.state.dayJob(day, camera: camera.name)?.text("summary_sent_at") ?? "").isEmpty {
-            try c.state.updateDayJob(day, camera: camera.name, ["summary_sent_at": now])
+            try c.state.updateDayJob(day, camera: camera.name, ["summary_sent_at": .string(ShopTime.iso(c.clock.now()))])
             Self.log.info("Đã ghi tổng kết ngày \(day) (coverage) vào events.jsonl; không gửi tin tổng kết")
         }
         Self.log.info("Job buổi sáng \(day) \(camera.name): \(status), \(result.done)/\(result.total) clip, lỗi \(result.failed)")
     }
 
-    private func makeClips(_ day: String, _ camera: Camera) async throws -> ClipResult {
-        let total = clipWindows(day, camera).count
-        if total == 0 { return ClipResult() }
-        guard c.config.clips.enabled, let clips else { return ClipResult(total: total, fallback: "clips_disabled") }
-        return try await clips(day, camera)
-    }
-
-    // MARK: cửa sổ clip (001 data-model.md §6)
-
     private func mine(_ day: String, _ camera: Camera) -> [Record] {
         c.events.records().filter { $0.text("camera") == camera.name && $0.text("date") == day }
     }
 
-    func clipWindows(_ day: String, _ camera: Camera) -> [Span] {
-        let rows = mine(day, camera), (open, close) = c.modes.bounds(day), clip = c.config.clips
-        let persons = rows.filter { $0.text("type") == "event" && c.modes.isPerson($0["event_type"]?.looseInt ?? 0) }
-        let times = persons.compactMap { $0.time("timestamp") }.filter { $0 >= open && $0 < close }.sorted()
+    func clipWindows(_ day: String, _ camera: Camera) -> [ClipWindow] {
+        let rows = mine(day, camera), (open, close) = c.modes.bounds(day)
+        let persons = rows.filter { $0.text("type") == "event" && c.modes.isPerson($0["event_type"]?.looseInt ?? 0) }.compactMap { r -> (at: Date, id: String)? in
+            guard let at = r.time("timestamp"), let id = r.text("id") else { return nil }
+            return (at, id.hasPrefix("ezviz-") ? String(id.dropFirst(6)) : id)
+        }
         let covered = rows.filter { $0.text("type") == "video_clip" && $0.text("clip_status") == "ok" }.compactMap { r -> Span? in
             guard let a = r.time("clip_start"), let b = r.time("clip_end") else { return nil }
             return (a, b)
         }
-        let pre = Double(clip.preSeconds), post = Double(clip.postSeconds)
-        var merged: [Span] = []
-        for t in times {
-            let w: Span = (t - pre, t + post)
-            if let last = merged.last, w.start.timeIntervalSince(last.end) < Double(clip.mergeGapSeconds) {
-                merged[merged.count - 1].end = max(last.end, w.end)
-            } else {
-                merged.append(w)
-            }
-        }
-        var out: [Span] = []
-        for w in merged {
-            for part in Self.subtract((max(w.start, open - pre), min(w.end, close + post)), covered) {
-                var at = part.start
-                while at < part.end {
-                    let end = min(at + Double(clip.maxSeconds), part.end)
-                    out.append((at, end))
-                    at = end
-                }
-            }
-        }
-        return out
-    }
-
-    static func subtract(_ span: Span, _ covered: [Span]) -> [Span] {
-        var parts = [span]
-        for hole in covered.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) {
-            parts = parts.flatMap { p -> [Span] in
-                if hole.end <= p.start || hole.start >= p.end { return [p] }
-                return (p.start < hole.start ? [(p.start, hole.start)] : []) + (hole.end < p.end ? [(hole.end, p.end)] : [])
-            }
-        }
-        return parts.filter { $0.end.timeIntervalSince($0.start) >= 1 }
+        return ClipPlan.windows(persons, open: open, close: close, c.config.clips, covered: covered)
     }
 
     // MARK: coverage
@@ -177,7 +205,7 @@ final class DailyJob {
             let limit = 2 * Double(camera.door ? c.config.schedule.doorSnapshotSeconds : c.config.schedule.snapshotMinutes * 60)
             let marks = [open] + shots.filter { $0 >= open && $0 < close } + [close]
             for (a, b) in zip(marks, marks.dropFirst()) where b.timeIntervalSince(a) > limit {
-                for p in Self.subtract((a, b), offline) where p.end.timeIntervalSince(p.start) > limit {
+                for p in ClipPlan.subtract((a, b), offline) where p.end.timeIntervalSince(p.start) > limit {
                     gaps.append((ShopTime.iso(p.start), ShopTime.iso(p.end), "mac_off_no_snapshots"))
                 }
             }

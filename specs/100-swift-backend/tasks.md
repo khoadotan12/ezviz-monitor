@@ -71,7 +71,7 @@
 - [x] T035 [US2] Chuyển lệnh `migrate-launchagent [--check]` (002 FR-108, FR-S16) trong macos/Sources/EZVIZBackend/Config/LaunchAgent.swift
 - [x] T036 [US2] Hành vi của 005, 007–012 (FR-S05): test giả lập tương ứng từng file ở tests/integration của bản cũ trong macos/Tests/EZVIZBackendTests/Monitor/
 - [x] T037 [US2] Test mọi câu của bản Swift có bản tiếng Anh (FR-S04) trong macos/Tests/EZVIZBackendTests/MessageCatalogTests.swift
-- [ ] T038 [US2] Chạy `serve` với thư mục riêng, tắt thông báo, ngoài giờ mở cửa (FR-S09, FR-S10, SC-S05), ghi vào specs/100-swift-backend/parity-log.md — đã chạy với chụp ảnh tắt; còn thử chụp thật sau giờ đóng cửa
+- [x] T038 [US2] Chạy `serve` với thư mục riêng, tắt thông báo, ngoài giờ mở cửa (FR-S09, FR-S10, SC-S05), ghi vào specs/100-swift-backend/parity-log.md — chụp ảnh thật ngày 2026-12-28, trong giờ mở cửa theo ngoại lệ của FR-S10
 
 ## Phase 5: User Story 3 - Bản mới tải video thẻ nhớ (P3)
 
@@ -79,12 +79,12 @@
 
 **Independent Test**: cùng một khung giờ đã qua, hai bản lần lượt tải, so độ phủ (SC-S04).
 
-- [ ] T039 [US3] Tải và ghép đoạn 5 phút, giới hạn luồng chung, giữ `_partial` trong macos/Sources/EZVIZBackend/Playback/PlaybackDownloader.swift
-- [ ] T040 [US3] Tự tải theo khung 30 phút, tải bù, mất mạng, Mac ngủ, ngày nghỉ (005, 010) trong macos/Sources/EZVIZBackend/Playback/AutoPlayback.swift
-- [ ] T041 [US3] Clip khi có người trong macos/Sources/EZVIZBackend/Playback/Clips.swift
-- [ ] T042 [US3] Lệnh `playback … --ipc` trong macos/Sources/ezviz-backend/main.swift
-- [ ] T043 [US3] Test tải giả lập và mất mạng giữa chừng trong macos/Tests/EZVIZBackendTests/Playback/
-- [ ] T044 [US3] So một khung giờ thật ngoài giờ mở cửa (SC-S04), ghi vào specs/100-swift-backend/parity-log.md
+- [x] T039 [US3] Tải và ghép đoạn 5 phút, giới hạn luồng chung, giữ `_partial` trong macos/Sources/EZVIZBackend/Playback/PlaybackDownloader.swift
+- [x] T040 [US3] Tự tải theo khung 30 phút, tải bù, mất mạng, Mac ngủ, ngày nghỉ (005, 010) trong macos/Sources/EZVIZBackend/Playback/AutoPlayback.swift
+- [x] T041 [US3] Clip khi có người trong macos/Sources/EZVIZBackend/Playback/Clips.swift
+- [x] T042 [US3] Lệnh `playback … --ipc` trong macos/Sources/ezviz-backend/main.swift
+- [x] T043 [US3] Test tải giả lập và mất mạng giữa chừng trong macos/Tests/EZVIZBackendTests/Playback/
+- [x] T044 [US3] So một khung giờ thật (SC-S04, ngoại lệ của FR-S10), ghi vào specs/100-swift-backend/parity-log.md
 
 ## Phase 6: User Story 4 - Thay hẳn mà không mất gì (P4)
 
@@ -92,9 +92,10 @@
 
 **Independent Test**: cài 1.1.0, dùng một ngày, cài lại 1.0.x, dữ liệu và cài đặt còn nguyên (FR-S15).
 
-- [ ] T045 [US4] Chọn file chạy backend, gồm lệnh tải tay ở Playback.swift, trong macos/Sources/EZVIZMonitorCore/Backend.swift; mặc định Python, không thêm nút trên giao diện (FR-S03, FR-S12)
-- [ ] T046 [US4] Sao lưu rồi chạy giai đoạn B ba ngày mở cửa khi người dùng đồng ý (FR-S17, SC-S03), ghi vào specs/100-swift-backend/parity-log.md
-- [ ] T047 [US4] Đóng gói không kèm Python (SC-S06) trong macos/scripts/build_app.sh
+- [x] T045 [US4] Chọn file chạy backend, gồm lệnh tải tay ở Playback.swift, trong macos/Sources/EZVIZMonitorCore/Backend.swift; mặc định Python, không thêm nút trên giao diện (FR-S03, FR-S12)
+- [ ] T046 [US4] Sao lưu rồi chạy giai đoạn B ba ngày mở cửa khi người dùng đồng ý (FR-S17, SC-S03), ghi vào specs/100-swift-backend/parity-log.md — bắt đầu 10:50 ngày 2026-12-28
+- [ ] T053 [US4] Lịch để bản cũ tải lại video 07:00–07:30 và so hằng ngày (FR-S18) trong scripts/daily_compare.py, scripts/install_daily_compare.sh; gỡ lịch trước khi phát hành
+- [x] T047 [US4] Đóng gói không kèm Python (SC-S06) trong macos/scripts/build_app.sh
 - [ ] T048 [US4] Thử quay lại 1.0.x trên bản sao dữ liệu và state DB (FR-S15)
 - [ ] T049 [US4] Rà mục "Thay đổi ở 1.0.x" bên dưới trước khi phát hành (FR-S14)
 - [ ] T050 [US4] Đặt version 1.1.0 ở pyproject.toml, src/ezviz_monitor/__init__.py, uv.lock; tag `v1.1.0` sau khi merge (FR-S13)

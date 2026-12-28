@@ -14,6 +14,9 @@ public struct StatusBuilder {
         var nextCapture: (Camera) -> Date? = { _ in nil }
         var cleanupPrompt: JSONValue = .null
         var storageBytes: Int?
+        /// Lượt tự tải đang chạy và giờ lưu video gần nhất, theo tên camera.
+        var playback: [String: JSONValue] = [:]
+        var savedAt: [String: String] = [:]
     }
 
     public init(config: Config, state: StateQuery, now: Date = Date(), live: Live? = nil) {
@@ -119,12 +122,10 @@ public struct StatusBuilder {
 
     // MARK: tự tải video thẻ nhớ (005)
 
-    static let settle: TimeInterval = 8
+    static let settle = AutoPlayback.settle
 
     /// Giờ kết thúc các khung 30 phút trong ngày, tính bằng phút.
-    var windowEnds: [Int] {
-        stride(from: config.schedule.openStart, to: config.schedule.openEnd, by: 30).map { min($0 + 30, config.schedule.openEnd) }
-    }
+    var windowEnds: [Int] { config.schedule.playbackWindows.map(\.end) }
 
     private func nextPlaybackRun() throws -> String? {
         guard !config.autoPlaybackCameras.isEmpty else { return nil }
@@ -171,7 +172,7 @@ public struct StatusBuilder {
         return .object([
             "enabled": .bool(selected),
             "next_run_at": .opt(selected ? nextRun : nil),
-            "current": .null,
+            "current": live?.playback[cam.name] ?? .null,
             "queued": .int(queued.count),
             "waiting_reason": waiting?["message"] ?? .null,
             "today_done": .int(todays.filter { status($0) == "done" }.count),
@@ -185,7 +186,7 @@ public struct StatusBuilder {
                     "new_files": l["new_files"] ?? .null, "missing": .strings(gaps([l])), "message": l["message"] ?? .null,
                 ])
             } ?? .null,
-            "saved_at": .null,
+            "saved_at": .opt(live?.savedAt[cam.name]),
         ])
     }
 }

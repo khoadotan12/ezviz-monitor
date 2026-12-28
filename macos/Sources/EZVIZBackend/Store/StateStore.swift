@@ -294,6 +294,49 @@ final class StateStore: StateQuery, @unchecked Sendable {
     func outboxDelete(_ ids: [Int]) throws { for id in ids { try exec("DELETE FROM outbox WHERE id = ?", [.int(id)]) } }
     func outboxPurgeSent() throws { try exec("DELETE FROM outbox WHERE status = 'sent'") }
 
+    // MARK: hàng đợi tự tải video (005)
+
+    /// Tạo một lượt gồm các khung; khung đã có thì bỏ qua. Trả về số khung thêm được.
+    func addPlaybackBatch(_ id: String, day: String, kind: String, at: String, _ jobs: [Row]) throws -> Int {
+        var added = 0
+        try transaction {
+            for job in jobs {
+                added += try exec("INSERT OR IGNORE INTO playback_job (date, camera, window_start, window_end, batch_id) VALUES (?, ?, ?, ?, ?)",
+                                  [.string(day), job["camera"] ?? .null, job["window_start"] ?? .null, job["window_end"] ?? .null, .string(id)])
+            }
+            if added > 0 {
+                try exec("INSERT OR IGNORE INTO playback_batch (id, date, kind, created_at) VALUES (?, ?, ?, ?)",
+                         [.string(id), .string(day), .string(kind), .string(at)])
+            }
+        }
+        return added
+    }
+
+    func playbackJobs(day: String? = nil, camera: String? = nil, start: String? = nil, status: String? = nil, batch: String? = nil) throws -> [Row] {
+        let filters = [("date", day), ("camera", camera), ("window_start", start), ("status", status), ("batch_id", batch)]
+            .compactMap { column, value in value.map { (column, $0) } }
+        let condition = filters.isEmpty ? "" : " WHERE " + filters.map { "\($0.0) = ?" }.joined(separator: " AND ")
+        return try rows("SELECT * FROM playback_job\(condition) ORDER BY date, window_start, camera", filters.map { .string($0.1) })
+    }
+
+    func updatePlaybackJob(_ day: String, camera: String, start: String, _ fields: Row) throws {
+        try update("playback_job", fields, where: "date = ? AND camera = ? AND window_start = ?", [.string(day), .string(camera), .string(start)])
+    }
+
+    func playbackResetRunning() throws -> Int { try exec("UPDATE playback_job SET status = 'pending', next_attempt_at = NULL WHERE status = 'running'") }
+    /// Xoá hẳn để mở cửa lại thì khung được xếp hàng lại từ đầu.
+    func playbackDropPending(_ day: String) throws { try exec("DELETE FROM playback_job WHERE date = ? AND status = 'pending'", [.string(day)]) }
+    func playbackPurge(before day: String) throws {
+        try exec("DELETE FROM playback_job WHERE date < ?", [.string(day)])
+        try exec("DELETE FROM playback_batch WHERE date < ? AND status != 'open'", [.string(day)])
+    }
+
+    func openPlaybackBatches() throws -> [Row] { try rows("SELECT * FROM playback_batch WHERE status = 'open' ORDER BY created_at", []) }
+    /// Đóng lượt đúng một lần; false nếu đã đóng, để không gửi tin trùng.
+    func closePlaybackBatch(_ id: String, status: String, at: String) throws -> Bool {
+        try exec("UPDATE playback_batch SET status = ?, closed_at = ? WHERE id = ? AND status = 'open'", [.string(status), .string(at), .string(id)]) == 1
+    }
+
     // MARK: việc theo ngày
 
     func dayJob(_ day: String, camera: String) throws -> Row? {

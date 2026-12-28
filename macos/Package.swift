@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         .target(name: "EZVIZMonitorCore"),
         .executableTarget(name: "EZVIZMonitor", dependencies: ["EZVIZMonitorCore"]),
-        // Backend viết bằng Swift (100): chưa được app dùng, chưa đóng gói vào bundle.
+        // Backend viết bằng Swift (100): app chỉ dùng khi bật khoá ẩn `backend = swift` (T045).
         .target(name: "EZVIZBackend"),
         .executableTarget(name: "ezviz-backend", dependencies: ["EZVIZBackend"]),
         .testTarget(name: "EZVIZMonitorCoreTests", dependencies: ["EZVIZMonitorCore"]),

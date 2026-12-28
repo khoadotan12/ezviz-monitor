@@ -16,6 +16,11 @@ final class FakeClock: Clock, @unchecked Sendable {
 
 struct NetworkDown: Error {}
 
+extension HTTPTransport {
+    func stream(_: String, timeout _: TimeInterval) async throws -> HTTPStream { throw NetworkDown() }
+    func reachable(_: String) async -> Bool { true }
+}
+
 /// EZVIZ, máy chủ ảnh và Telegram giả (bản Python: tests/conftest.py).
 final class FakeWorld: HTTPTransport, @unchecked Sendable {
     static let secrets = ["FAKEAPPKEY1234abcd", "FAKESECRET5678wxyz", "123456:FAKEBOTTOKENzzzz", "987654321", "at.FAKEACCESSTOKEN0001", "PICTOKEN123"]
@@ -171,9 +176,12 @@ class MonitorCase: XCTestCase {
         try project.write("config.toml", text.replacingOccurrences(of: old, with: new))
     }
 
+    var playbackRunner: AutoPlayback.Runner?
+    var clips: ClipSource?
+
     func options(_ playback: PlaybackLink = .init()) -> Monitor.Options {
         .init(clock: clock, http: world, mac: { [unowned self] title, _ in titles.append(title) }, playback: playback,
-              freeGB: { [unowned self] in freeGB })
+              playbackRunner: playbackRunner, clips: clips, freeGB: { [unowned self] in freeGB })
     }
 
     /// Tạo tiến trình mới trên cùng project và state, như khởi động lại.

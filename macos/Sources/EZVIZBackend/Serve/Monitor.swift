@@ -10,6 +10,7 @@ final class Monitor {
     let closed: ClosedDays
     let cleanup: Cleanup
     let daily: DailyJob
+    let auto: AutoPlayback
     private let grouper: AbnormalGrouper
     private let closedMedia: ClosedMedia
 
@@ -18,6 +19,9 @@ final class Monitor {
         var http: HTTPTransport = SystemHTTP()
         var mac: (String, String) -> Void = MacNotifier.show
         var playback = PlaybackLink()
+        /// Thay bộ tải video và bộ cắt clip thật trong test.
+        var playbackRunner: AutoPlayback.Runner?
+        var clips: ClipSource?
         var freeGB: (() -> Double?)?
     }
 
@@ -40,10 +44,17 @@ final class Monitor {
         snapshots = Snapshots(c)
         alarms = Alarms(c, grouper: grouper)
         health = Health(c)
-        cleanup = Cleanup(c, busy: options.playback.busyFolder)
-        let daily = DailyJob(c)
+        let slots = StreamSlots(folder: paths.stateDir + "/playback-slots"), client = c.client
+        let auto = AutoPlayback(c, runner: options.playbackRunner ?? AutoPlayback.sdCard(client: client, slots: slots, minFreeGB: config.minFreeGB),
+                                changed: options.playback.changed)
+        self.auto = auto
+        var link = options.playback
+        link.isDownloading = { options.playback.isDownloading($0) || auto.isDownloading($0) }
+        link.busyFolder = { options.playback.busyFolder($0) || auto.isBusy(folder: $0) }
+        cleanup = Cleanup(c, busy: link.busyFolder)
+        let daily = DailyJob(c, clips: options.clips ?? .sdCard(client: client, slots: slots, settings: config.clips))
         self.daily = daily
-        closedMedia = ClosedMedia(c, playback: options.playback, cleared: { try daily.closedChanged([$0]) })
+        closedMedia = ClosedMedia(c, playback: link, cleared: { try daily.closedChanged([$0]) })
         let alert = APIAlert(dispatcher)
         scheduler = Scheduler(clock: clock, dataDir: config.dataDir, wakeAfter: Double(2 * config.schedule.alarmPollSeconds),
                               onAPIError: alert.report)
@@ -63,10 +74,19 @@ final class Monitor {
         try daily.recover()
         s.add("daily_job", every: 60, now: false, daily.tick)
         s.onWake("catchup") { [alarms] in try await alarms.catchUp() }
+        try auto.start()
+        s.add("auto_playback", every: AutoPlayback.everySeconds, auto.tick)
+        s.onWake("auto_playback", auto.onWake)
         s.add("closed_media", every: ClosedMedia.everySeconds, closedMedia.tick)
         // Mỗi ngày hỏi một lần; chạy mỗi giờ chỉ để biết đã sang ngày mới chưa.
         s.add("media_cleanup", every: 3600, cleanup.check)
         s.onWake("media_cleanup", cleanup.check)
+    }
+
+    /// Dừng tải video và cắt clip, giữ phần đã xong.
+    func stop() async {
+        await auto.stop()
+        await daily.stop()
     }
 
     func writeReadme() throws { try ChatGPTReadme.write(c.config, closedDays: closed.forReadme()) }

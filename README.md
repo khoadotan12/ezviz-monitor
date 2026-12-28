@@ -2,7 +2,7 @@
 
 Tool chạy nền trên macOS, thu thập dữ liệu từ camera EZVIZ qua EZVIZ Open Platform (cloud) và lưu thành một thư mục để đưa cho ChatGPT phân tích: đếm khách vào quán buổi sáng, xem lại các bất thường ngoài giờ.
 
-> **Trạng thái**: có app macOS **EZVIZ Monitor** (SwiftUI, icon trên Dock) quản lý giám sát, ảnh định kỳ trong giờ mở cửa, thư viện ảnh và nhật ký hoạt động. Backend Python giữ nguyên CLI để phát triển và gỡ lỗi. Đã có job buổi sáng (bản ghi `coverage`, tin tổng kết, cắt clip khi có người) và kiểm tra thẻ nhớ, ổ đĩa. Riêng clip đang tắt vì chưa lấy được video phát lại từ thẻ nhớ (xem Rủi ro đã biết).
+> **Trạng thái**: có app macOS **EZVIZ Monitor** (SwiftUI, icon trên Dock) quản lý giám sát, ảnh định kỳ trong giờ mở cửa, thư viện ảnh và nhật ký hoạt động. Từ 1.1.0 app dùng backend viết bằng Swift; bản Python còn trong mã nguồn cho dòng lệnh, gỡ lỗi và đối chiếu. Đã có job buổi sáng (bản ghi `coverage`, tin tổng kết, cắt clip khi có người) và kiểm tra thẻ nhớ, ổ đĩa. Riêng clip đang tắt vì chưa lấy được video phát lại từ thẻ nhớ (xem Rủi ro đã biết).
 
 ## Tool làm gì
 
@@ -28,7 +28,7 @@ Muốn phân tích thì kéo `README_for_ChatGPT.md`, `events.jsonl` và ảnh h
 
 ## Yêu cầu
 
-- macOS, [uv](https://docs.astral.sh/uv/) (Python 3.11) và `ffmpeg` (`brew install ffmpeg`).
+- macOS và `ffmpeg` (`brew install ffmpeg`). Dùng dòng lệnh Python thì cần thêm [uv](https://docs.astral.sh/uv/) (Python 3.11).
 - Tài khoản developer EZVIZ Open Platform (appKey/appSecret), đăng ký bằng chính tài khoản EZVIZ đang quản lý camera.
 - Một bot Telegram để nhận thông báo.
 - Các camera được theo dõi phải tắt mã hoá video.
@@ -39,7 +39,7 @@ Muốn phân tích thì kéo `README_for_ChatGPT.md`, `events.jsonl` và ảnh h
 macos/scripts/build_app.sh
 ```
 
-Lệnh trên tạo `build/EZVIZ Monitor.app` (kèm Python và backend). Kéo vào Applications rồi mở, chọn thư mục dự án có `config.toml` và `.env`. Build, cài đặt, chuyển từ LaunchAgent cũ và gỡ lỗi: [docs/macos-app.md](docs/macos-app.md).
+Lệnh trên tạo `build/EZVIZ Monitor.app` (kèm backend Swift, khoảng 7 MB). Kéo vào Applications rồi mở, chọn thư mục dự án có `config.toml` và `.env`. Build, cài đặt, chuyển từ LaunchAgent cũ và gỡ lỗi: [docs/macos-app.md](docs/macos-app.md).
 
 ## Dòng lệnh (phát triển, gỡ lỗi)
 

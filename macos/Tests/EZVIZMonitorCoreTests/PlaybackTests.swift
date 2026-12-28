@@ -9,7 +9,7 @@ final class PlaybackTests: XCTestCase {
         let end = t.addingTimeInterval(15)
         let r = try XCTUnwrap(PlaybackRequest(camera: "C6N", date: t, from: t, to: end,
                                               now: end.addingTimeInterval(10)))
-        XCTAssertEqual(r.arguments, ["-m", "ezviz_monitor.playback", "C6N", "2026-12-16",
+        XCTAssertEqual(r.arguments(.python(URL(fileURLWithPath: "/py"))), ["-m", "ezviz_monitor.playback", "C6N", "2026-12-16",
                                      "06:03:30", "06:03:45", "--ipc"])
         XCTAssertEqual(r.seconds, 15)
         XCTAssertNil(PlaybackRequest(camera: "C6N", date: t, from: t, to: end, now: end))
@@ -51,5 +51,19 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(files.map(\.title), ["10:15:00 – 10:17:13 · Một phần",
                                            "07:30:00 – 07:30:15 · Mẫu", "06:03:30 – 06:03:45"])
         XCTAssertEqual(files.first?.bytes, 2)
+    }
+}
+
+final class BackendChoiceTests: XCTestCase {
+    func testPythonIsDefaultAndSwiftNeedsTheHiddenKey() {
+        XCTAssertFalse(BackendRuntime.usesSwift(environment: [:], stored: nil, swiftOnly: false))
+        XCTAssertTrue(BackendRuntime.usesSwift(environment: [:], stored: "swift", swiftOnly: false))
+        XCTAssertTrue(BackendRuntime.usesSwift(environment: ["EZVIZ_MONITOR_BACKEND": "swift"], stored: nil, swiftOnly: false))
+        XCTAssertFalse(BackendRuntime.usesSwift(environment: ["EZVIZ_MONITOR_BACKEND": "python"], stored: "swift", swiftOnly: false))
+        XCTAssertTrue(BackendRuntime.usesSwift(environment: ["EZVIZ_MONITOR_BACKEND": "python"], stored: nil, swiftOnly: true))
+        let z = PlaybackRequest.zone, day = ISO8601DateFormatter().date(from: "2026-12-16T00:00:00+07:00")!
+        XCTAssertEqual(z.secondsFromGMT(), 7 * 3600)
+        let r = PlaybackRequest(camera: "C6N", date: day, from: day + 6 * 3600, to: day + 7 * 3600, now: day + 86400)
+        XCTAssertEqual(r?.arguments(.init(executable: URL(fileURLWithPath: "/b"), prefix: [])), ["playback", "C6N", "2026-12-16", "06:00:00", "07:00:00", "--ipc"])
     }
 }

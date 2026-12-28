@@ -165,6 +165,7 @@ public final class Server: @unchecked Sendable {
                 lastState = now
             }
         }
+        await monitor.stop()
         Self.log.info("Đã dừng giám sát")
         return ExitCode.ok
     }
@@ -180,7 +181,8 @@ public final class Server: @unchecked Sendable {
             storage = (uptime, DataFolder(monitor.c.config.dataDir).storageBytes())
         }
         let live = StatusBuilder.Live(startedAt: startedAt, nextCapture: monitor.snapshots.nextCapture,
-                                      cleanupPrompt: monitor.cleanup.prompt?.payload ?? .null, storageBytes: storage?.bytes)
+                                      cleanupPrompt: monitor.cleanup.prompt?.payload ?? .null, storageBytes: storage?.bytes,
+                                      playback: monitor.auto.live(), savedAt: monitor.auto.savedAt)
         do {
             var state = try StatusBuilder(config: monitor.c.config, state: monitor.c.state, now: options.clock.now(), live: live).snapshot()
             state["type"] = .string("state")

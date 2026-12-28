@@ -52,3 +52,32 @@ Chưa kiểm được:
 - Sự kiện thật: EZVIZ không trả sự kiện nào trong 24 giờ qua, và dữ liệu thật cũng chưa có bản ghi sự kiện. Phần này mới chạy với camera giả.
 - Gửi thông báo macOS và Telegram thật.
 - Mac ngủ/thức thật, và chạy sau proxy.
+
+## 2026-12-28 — Bước 3 (video) và thử thật
+
+Bản đối chứng: 1.0.12, chạy ngầm trên dữ liệu thật trong suốt lần thử. Bản Swift chạy trong app thử có giao diện (`macos/scripts/trial_swift_app.sh`), thư mục riêng, tắt thông báo. Thử trong giờ mở cửa theo yêu cầu của người dùng (ngoại lệ của FR-S10); chỉ tải khi bản cũ không còn khung nào chờ.
+
+| Kiểm tra | Kết quả |
+|----------|---------|
+| Chụp ảnh thật, định kỳ và Chụp ngay | 5/5 ảnh (C6N 3, H3C 2), 768×432 |
+| Tự tải khung 07:30–08:00, hai camera (`scripts/compare_playback.py`) | Phủ 1800/1800 giây ở cả hai bản, cả hai camera (SC-S04) |
+| Tổng thời lượng | C6N 1871,2 giây so với 1879,9; H3C 1868,4 so với 1880,6 (ít hơn 0,5% và 0,6%). Bản cũ có thêm 2 file ở mỗi camera do ghép đoạn, mỗi file kèm vài giây chồng ở hai đầu |
+| Giải mã hết 12 file mới | Không lỗi |
+| Hình ở phút thứ 2 của đoạn 07:45, hai bản | Giống từng điểm ảnh (SSIM 1,0) ở cả hai camera |
+| Thời gian tải cả khung | 6 phút 18 giây cho hai camera |
+| Bản cũ trong lúc đó | Đủ 10/10 ảnh định kỳ, không cảnh báo |
+| Thoát app thử | Hết tiến trình sau khoảng 1 giây (SC-S07); mở lại chạy bình thường, không tải lại |
+| Dung lượng app chỉ có Swift | 6,5 MB, bản cũ 98 MB (SC-S06) |
+
+Khác biệt cố ý:
+
+- Clip: bản Swift tự lấy video rồi mới đưa file cho ffmpeg, nên địa chỉ có chữ ký không nằm trong tham số lệnh (FR-S06). Chỉ dùng FLV, không thử HLS; `keep_source` lưu `.source.flv`.
+- Clip được cắt ngoài vòng giám sát, nên không làm trễ lượt chụp ảnh.
+
+Chưa kiểm được: mất mạng và Mac ngủ giữa lúc tải thật (mới có test giả lập); clip với camera thật (đang tắt trong cấu hình); sự kiện thật; thông báo macOS và Telegram thật; tải tay bằng nút trên giao diện.
+
+## 2026-12-28 — Bắt đầu giai đoạn B
+
+- 10:50:38 app chuyển sang bản Swift trên dữ liệu thật; bản 1.0.12, cấu hình và state DB đã cất ở `~/Library/Application Support/ezviz-monitor-1.0.12-backup`. 1.034 ảnh và video cũ giữ nguyên từng file; hàng đợi cũ được nhận tiếp, không khung nào tải lại.
+- Khung 10:30–11:00 do bản Swift tự tải, bản Python tải lại qua lịch FR-S18: cả hai camera có hình 1800/1800 giây ở cả hai bản, không file hỏng. Bản Swift lưu 6 file mỗi camera; bản Python 7 file (C6N) và 12 file (H3C) do bị ngắt luồng.
+- Phép so ban đầu báo H3C chưa đạt vì cộng cả phần chồng ở chỗ nối file của bản Python (1.893 so với 1.868 giây). Đã sửa SC-S04 và công cụ để đo số giây có hình thật. Kiểm tra lại bằng file thiếu 10 giây và file nhảy hình 12 giây: công cụ vẫn báo chưa đạt.

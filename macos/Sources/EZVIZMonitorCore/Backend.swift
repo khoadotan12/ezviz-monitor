@@ -2,6 +2,32 @@ import Foundation
 
 /// Tìm Python và dựng môi trường chạy backend. Không ghép chuỗi lệnh shell: luôn dùng mảng tham số.
 public enum BackendRuntime {
+    /// File chạy cùng các tham số đứng trước lệnh.
+    public struct Launcher: Equatable, Sendable {
+        public let executable: URL
+        public let prefix: [String]
+        public static func python(_ url: URL) -> Launcher { .init(executable: url, prefix: ["-m", "ezviz_monitor"]) }
+    }
+
+    /// App đóng gói có backend nào thì dùng backend đó. App kèm Python đổi được bằng khoá ẩn (100 T045):
+    /// biến môi trường `EZVIZ_MONITOR_BACKEND` hoặc UserDefaults `backend` là "swift" hay "python".
+    static func usesSwift(environment: [String: String] = ProcessInfo.processInfo.environment,
+                          stored: String? = UserDefaults.standard.string(forKey: "backend"),
+                          swiftOnly: Bool = Bundle.main.url(forAuxiliaryExecutable: "ezviz-backend") != nil && !isBundled) -> Bool {
+        swiftOnly || (environment["EZVIZ_MONITOR_BACKEND"] ?? stored) == "swift"
+    }
+
+    public static func launcher(workspace: URL) throws -> Launcher {
+        if usesSwift() {
+            guard let url = Bundle.main.url(forAuxiliaryExecutable: "ezviz-backend"), FileManager.default.isExecutableFile(atPath: url.path) else {
+                throw BackendError.failed("App này không kèm backend Swift. Hãy cài lại app.")
+            }
+            return Launcher(executable: url, prefix: [])
+        }
+        guard let python = python(workspace: workspace) else { throw BackendError.noPython(workspace) }
+        return .python(python)
+    }
+
     /// Python đóng gói trong app (Contents/Resources/backend/python), nếu không có thì `.venv` của workspace.
     public static func python(workspace: URL) -> URL? {
         if let res = Bundle.main.resourceURL {
@@ -65,14 +91,12 @@ public enum OneShot {
 
     public static func run(_ args: [String], workspace: URL, input: Data? = nil, timeout: TimeInterval = 60,
                            python: URL? = nil) async throws -> Output {
-        guard let python = python ?? BackendRuntime.python(workspace: workspace) else {
-            throw BackendError.noPython(workspace)
-        }
+        let launcher = try python.map(BackendRuntime.Launcher.python) ?? BackendRuntime.launcher(workspace: workspace)
         return try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let proc = Process()
-                proc.executableURL = python
-                proc.arguments = ["-m", "ezviz_monitor"] + args
+                proc.executableURL = launcher.executable
+                proc.arguments = launcher.prefix + args
                 proc.environment = BackendRuntime.environment(workspace: workspace)
                 proc.currentDirectoryURL = workspace
                 let out = Pipe(), err = Pipe(), inp = Pipe()
@@ -133,12 +157,10 @@ public final class BackendProcess: @unchecked Sendable {
 
     public func start(workspace: URL, python: URL? = nil, playback: PlaybackRequest? = nil) throws {
         guard !isRunning else { return }
-        guard let python = python ?? BackendRuntime.python(workspace: workspace) else {
-            throw BackendError.noPython(workspace)
-        }
+        let launcher = try python.map(BackendRuntime.Launcher.python) ?? BackendRuntime.launcher(workspace: workspace)
         let proc = Process()
-        proc.executableURL = python
-        proc.arguments = playback?.arguments ?? ["-m", "ezviz_monitor", "serve"]
+        proc.executableURL = launcher.executable
+        proc.arguments = playback?.arguments(launcher) ?? launcher.prefix + ["serve"]
         proc.environment = BackendRuntime.environment(workspace: workspace)
         proc.currentDirectoryURL = workspace
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()

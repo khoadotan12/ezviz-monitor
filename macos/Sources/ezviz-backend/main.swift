@@ -52,9 +52,15 @@ do {
         output(LaunchAgent().status())
     case ["migrate-launchagent"]:
         exit(finish(try LaunchAgent().migrate(backupDir: paths.stateDir + "/migrated")))
+    case _ where arguments.first == "playback":
+        guard let code = await ManualPlayback.run(arguments: Array(arguments.dropFirst()), paths: paths) else {
+            say("✘ Cách dùng: playback <camera> <YYYY-MM-DD> <HH:MM:SS> <HH:MM:SS> [--ipc]")
+            exit(ExitCode.config)
+        }
+        exit(code)
     default:
         say("✘ Lệnh chưa có trong bản Swift: \(arguments.joined(separator: " ")). Đang có: serve, status --json, settings get, settings set, "
-            + "test-connection, telegram-link, migrate-launchagent [--check].")
+            + "playback, test-connection, telegram-link, migrate-launchagent [--check].")
         exit(ExitCode.error)
     }
 } catch let error as ConfigError {

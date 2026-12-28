@@ -1,7 +1,8 @@
 #!/bin/bash
-# Đóng gói "EZVIZ Monitor.app": app SwiftUI + Python độc lập + backend ezviz_monitor.
+# Đóng gói "EZVIZ Monitor.app": app SwiftUI + backend Swift (100).
+# EZVIZ_BUNDLE_PYTHON=1: đóng gói như 1.0.x, app SwiftUI + Python độc lập + backend ezviz_monitor.
 # Dùng: macos/scripts/build_app.sh [thư-mục-đầu-ra]   (mặc định: <repo>/build)
-# Cần: Xcode/Swift 5.10+, uv (để lấy Python 3.11 độc lập và cài backend).
+# Cần: Xcode/Swift 5.10+; bản kèm Python cần thêm uv.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +16,8 @@ UV_FLAGS=(--system-certs)
 
 say() { printf '==> %s\n' "$*"; }
 
-command -v uv >/dev/null || { echo "Thiếu uv (https://docs.astral.sh/uv/)" >&2; exit 1; }
+WITH_PYTHON="${EZVIZ_BUNDLE_PYTHON:-0}"
+[ "$WITH_PYTHON" != 1 ] || command -v uv >/dev/null || { echo "Thiếu uv (https://docs.astral.sh/uv/)" >&2; exit 1; }
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO/pyproject.toml" | head -1)"
 
 say "Build Swift (release)"
@@ -24,8 +26,9 @@ BIN_DIR="$(swift build --package-path "$MACOS_DIR" -c release --show-bin-path)"
 
 say "Dựng bundle ở $APP"
 rm -rf "$APP"
-mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/backend"
+mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$BIN_DIR/EZVIZMonitor" "$CONTENTS/MacOS/EZVIZMonitor"
+cp "$BIN_DIR/ezviz-backend" "$CONTENTS/MacOS/ezviz-backend"
 cp "$REPO/assets/EZVIZ-Monitor.icns" "$CONTENTS/Resources/EZVIZ-Monitor.icns"
 
 cat > "$CONTENTS/Info.plist" <<PLIST
@@ -55,11 +58,13 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
+if [ "$WITH_PYTHON" = 1 ]; then
 say "Chép Python $PY_VERSION độc lập"
 uv python install "${UV_FLAGS[@]}" "$PY_VERSION" >/dev/null
 UV_PY="$(uv python find "$PY_VERSION")"
 PY_HOME="$("$UV_PY" -c 'import sys; print(sys.base_prefix)')"
 PY_DEST="$CONTENTS/Resources/backend/python"
+mkdir -p "$CONTENTS/Resources/backend"
 ditto "$PY_HOME" "$PY_DEST"
 PY="$PY_DEST/bin/python3"
 "$PY" -c 'import sys; assert sys.version_info >= (3, 11)'
@@ -78,9 +83,12 @@ find "$PY_DEST" -name '__pycache__' -type d -prune -exec rm -rf {} +
 say "Kiểm tra backend trong bundle"
 "$PY" -I -c 'import ezviz_monitor, httpx, dotenv, tomli_w; print("backend", ezviz_monitor.__file__)'
 
-say "Ký ad-hoc"
 find "$PY_DEST" -type f \( -name '*.so' -o -name '*.dylib' \) -exec codesign --force --sign - {} + 2>/dev/null
 codesign --force --sign - "$PY_DEST/bin/python$PY_VERSION"
+fi
+
+say "Ký ad-hoc"
+codesign --force --sign - --identifier com.local.ezviz-monitor.backend "$CONTENTS/MacOS/ezviz-backend"
 codesign --force --sign - --identifier com.local.ezviz-monitor.app "$APP"
 codesign --verify --deep --strict "$APP"
 

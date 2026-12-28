@@ -17,11 +17,57 @@ public protocol HTTPTransport: Sendable {
     func post(_ url: String, form: [String: String]) async throws -> (status: Int, body: Data)
     func get(_ url: String) async throws -> HTTPReply
     func upload(_ url: String, form: [String: String], files: [UploadFile]) async throws -> (status: Int, body: Data)
+    /// Mở luồng video; trả về khi đã có header. `timeout` là thời gian chờ tối đa giữa hai lần có dữ liệu.
+    func stream(_ url: String, timeout: TimeInterval) async throws -> HTTPStream
+    /// Có tới được máy chủ không; phản hồi HTTP nào cũng tính là có mạng.
+    func reachable(_ url: String) async -> Bool
+}
+
+public struct HTTPStream: Sendable {
+    let status: Int
+    let chunks: AsyncThrowingStream<Data, Error>
+    var cancel: @Sendable () -> Void = {}
 }
 
 /// Lỗi mạng hoặc HTTP. Không kèm URL vì URL có thể chứa token.
 public struct NetworkError: Error, CustomStringConvertible {
+    /// `offline`: chính Mac mất mạng, không phải máy chủ từ chối.
+    enum Kind: Equatable, Sendable { case offline, timeout, http(Int), other }
     public let description: String
+    var kind = Kind.other
+
+    static func from(_ error: Error) -> NetworkError {
+        let kind: Kind
+        switch (error as? URLError)?.code {
+        case .timedOut?: kind = .timeout
+        case .notConnectedToInternet?, .cannotFindHost?, .dnsLookupFailed?, .internationalRoamingOff?, .dataNotAllowed?: kind = .offline
+        default: kind = .other
+        }
+        return NetworkError(description: error.localizedDescription, kind: kind)
+    }
+}
+
+/// Đưa từng khối dữ liệu của một lượt tải ra `AsyncThrowingStream`.
+private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened: CheckedContinuation<Int, Error>?
+    let output: AsyncThrowingStream<Data, Error>.Continuation
+    init(output: AsyncThrowingStream<Data, Error>.Continuation) { self.output = output }
+
+    func wait(_ continuation: CheckedContinuation<Int, Error>) { lock.withLock { opened = continuation } }
+    private func takeOpened() -> CheckedContinuation<Int, Error>? { lock.withLock { defer { opened = nil }; return opened } }
+
+    func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        takeOpened()?.resume(returning: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        completionHandler(.allow)
+    }
+    func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive data: Data) { output.yield(data) }
+    func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
+        let failure = error.map(NetworkError.from)
+        takeOpened()?.resume(throwing: failure ?? NetworkError(description: "máy chủ không trả lời"))
+        output.finish(throwing: failure)
+    }
 }
 
 /// HTTPS qua URLSession: kho chứng chỉ và proxy của macOS, không lưu cache ra đĩa (100 R4).
@@ -33,6 +79,8 @@ public struct SystemHTTP: HTTPTransport {
         config.timeoutIntervalForRequest = timeout
         config.urlCache = nil
         config.httpCookieStorage = nil
+        // Mặc định 6 kết nối mỗi máy chủ sẽ chặn luồng thứ 7 trong 8 luồng video cùng lúc (005).
+        config.httpMaximumConnectionsPerHost = 16
         session = URLSession(configuration: config)
     }
 
@@ -86,9 +134,26 @@ public struct SystemHTTP: HTTPTransport {
             for (k, v) in http?.allHeaderFields ?? [:] { headers["\(k)".lowercased()] = "\(v)" }
             return HTTPReply(status: http?.statusCode ?? 0, headers: headers, body: data)
         } catch {
-            throw NetworkError(description: error.localizedDescription)
+            throw NetworkError.from(error)
         }
     }
+
+    public func stream(_ url: String, timeout: TimeInterval) async throws -> HTTPStream {
+        guard let target = URL(string: url) else { throw NetworkError(description: "địa chỉ EZVIZ không hợp lệ") }
+        let (chunks, output) = AsyncThrowingStream<Data, Error>.makeStream()
+        let delegate = StreamDelegate(output: output), task = session.dataTask(with: URLRequest(url: target, timeoutInterval: timeout))
+        task.delegate = delegate
+        output.onTermination = { _ in task.cancel() }
+        let status = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { opened in
+                delegate.wait(opened)
+                task.resume()
+            }
+        } onCancel: { task.cancel() }
+        return HTTPStream(status: status, chunks: chunks, cancel: { task.cancel() })
+    }
+
+    public func reachable(_ url: String) async -> Bool { (try? await send(url, method: "HEAD", type: nil, body: nil, timeout: 5)) != nil }
 }
 
 public struct EzvizToken: Equatable, Sendable {
@@ -135,7 +200,8 @@ public actor EzvizClient {
     static let pageSize = 50
 
     private let secrets: Secrets
-    private let http: HTTPTransport
+    nonisolated var apiBase: String { secrets.apiBase }
+    nonisolated let http: HTTPTransport
     private let nowMS: @Sendable () -> Int
     private let store: TokenStore?
     private var token: EzvizToken?
@@ -160,7 +226,7 @@ public actor EzvizClient {
 
     private func send(_ url: String, _ form: [String: String]) async throws -> JSONValue {
         let (status, data) = try await http.post(url, form: form)
-        guard (200..<300).contains(status) else { throw NetworkError(description: "HTTP \(status)") }
+        guard (200..<300).contains(status) else { throw NetworkError(description: "HTTP \(status)", kind: .http(status)) }
         guard let body = try? JSONValue.parse(data) else { throw NetworkError(description: "EZVIZ trả về nội dung không phải JSON") }
         let code = body["code"]?.looseString ?? ""
         guard code == "200" else {
@@ -252,6 +318,19 @@ public actor EzvizClient {
                              encrypted: r["isEncrypt"]?.looseInt == 1 || url.contains("isEncrypted=1"), picURL: url)
             }
             .sorted { $0.timeMS < $1.timeMS }
+    }
+
+    /// Địa chỉ phát lại FLV của một đoạn đã ghi. `source`: 2 là thẻ nhớ, 3 là cloud. Địa chỉ có chữ ký: không ghi log.
+    func playbackURL(_ camera: Camera, _ start: Date, _ end: Date, speed: Int, source: Int = 2) async throws -> String {
+        func text(_ date: Date) -> String { ShopTime.naive(date).replacingOccurrences(of: "T", with: " ") }
+        var params = ["deviceSerial": camera.serial, "channelNo": "\(camera.channel)", "type": "\(source)", "protocol": "4", "quality": "1",
+                      "startTime": text(start), "stopTime": text(end), "expireTime": "600", "supportH265": "1"]
+        if speed > 1 { params["playbackSpeed"] = "\(speed)" }
+        let url = try await call("/api/lapp/v2/live/address/get", params)["data"]?["url"]?.looseString ?? ""
+        guard let parts = URLComponents(string: url), parts.scheme == "https", !(parts.host ?? "").isEmpty else {
+            throw PlaybackError("EZVIZ không trả về địa chỉ phát lại HTTPS.")
+        }
+        return url
     }
 
     /// Chụp một ảnh; trả URL tạm để tải.

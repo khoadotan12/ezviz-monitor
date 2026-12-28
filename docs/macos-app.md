@@ -1,19 +1,21 @@
 # App macOS "EZVIZ Monitor"
 
-App SwiftUI có icon trên Dock, quản lý việc giám sát thay cho LaunchAgent chạy nền cũ. Backend Python (`ezviz_monitor`) vẫn giữ nguyên. App chạy nó như một tiến trình con (`ezviz-monitor serve`) và trao đổi với nó bằng JSON Lines; chi tiết ở [contracts/ipc.md](../specs/002-macos-app/contracts/ipc.md).
+App SwiftUI có icon trên Dock, quản lý việc giám sát thay cho LaunchAgent chạy nền cũ. Từ 1.1.0 backend viết bằng Swift (`ezviz-backend`). App chạy nó như một tiến trình con (`ezviz-backend serve`) và trao đổi với nó bằng JSON Lines; chi tiết ở [contracts/ipc.md](../specs/002-macos-app/contracts/ipc.md).
 
 ## Build
 
-Cần Xcode (Swift 5.10 trở lên) và [uv](https://docs.astral.sh/uv/).
+Cần Xcode (Swift 5.10 trở lên).
 
 ```bash
 macos/scripts/build_app.sh
 ```
 
-Script tạo `build/EZVIZ Monitor.app` (khoảng 100 MB) gồm:
+Script tạo `build/EZVIZ Monitor.app` (khoảng 7 MB) gồm:
 - app SwiftUI (`Contents/MacOS/EZVIZMonitor`) và icon `assets/EZVIZ-Monitor.icns`;
-- Python 3.11 độc lập kèm backend và thư viện, trong `Contents/Resources/backend/python`, nên máy chạy app không cần uv hay `.venv`;
+- backend Swift (`Contents/MacOS/ezviz-backend`), máy chạy app không cần Python;
 - chữ ký ad-hoc, đủ để chạy trên chính máy đã build.
+
+Muốn đóng gói như 1.0.x, kèm Python và backend `ezviz_monitor` (khoảng 100 MB, cần [uv](https://docs.astral.sh/uv/)): đặt `EZVIZ_BUNDLE_PYTHON=1` trước lệnh trên.
 
 Có thể chỉ định thư mục đầu ra: `macos/scripts/build_app.sh ~/Desktop/out`.
 
@@ -139,12 +141,22 @@ macos/scripts/smoke_app.sh "build/EZVIZ Monitor.app"
 
 Chạy bản `.app` với workspace, state, log và UserDefaults riêng trong thư mục tạm. App tự chụp ảnh cửa sổ của chính nó, đóng rồi mở lại cửa sổ, dừng giám sát, thoát như Cmd+Q, rồi script kiểm tra không còn tiến trình nào. Kết quả ở `out/report.json` và các file PNG. Không đụng dữ liệu hay cài đặt thật.
 
+## So với bản Python hằng ngày (100)
+
+Trong lúc dùng thử bản Swift, lịch `com.local.ezviz-monitor.compare` cho bản Python 1.0.12 tải lại video 07:00–07:30 mỗi ngày một lần để so. Lượt này chạy sau 07:30; Mac ngủ hoặc tắt lúc đó thì chạy khi Mac thức hay đăng nhập lại trong ngày. Nó chờ bản Swift tải xong rồi mới tải, xong thì thoát hẳn. Bản Python dùng thư mục riêng (`~/Library/Application Support/ezviz-monitor-compare`), không giám sát, không gửi thông báo và chỉ đọc dữ liệu thật. Kết quả: `~/Library/Logs/ezviz-monitor/so-sanh-python.txt`.
+
+Gỡ lịch:
+
+```bash
+scripts/install_daily_compare.sh --remove
+```
+
 ## Gỡ lỗi
 
 | Hiện tượng | Cách xử lý |
 |------------|------------|
 | Báo "LaunchAgent cũ đang chạy giám sát" | Bấm Chuyển đổi ở đầu cửa sổ. |
-| Báo `locked` | Một tiến trình khác đang giám sát: kiểm tra `pgrep -fl ezviz_monitor`, dừng nó, hoặc chuyển đổi LaunchAgent. |
+| Báo `locked` | Một tiến trình khác đang giám sát: kiểm tra `pgrep -fl "ezviz-backend|ezviz_monitor"`, dừng nó, hoặc chuyển đổi LaunchAgent. |
 | "Không tìm thấy Python" | Dùng bản app đóng gói bằng `build_app.sh`, hoặc chạy `uv sync` trong thư mục dự án. |
 | Backend dừng bất thường | Xem trang Hoạt động và log ở `~/Library/Logs/ezviz-monitor/` (nút Mở log). |
 | Chụp ngay báo "proxy … chặn máy chủ ảnh EZVIZ" hoặc `CERTIFICATE_VERIFY_FAILED` | Backend dùng proxy trong biến `HTTPS_PROXY` nếu có. App mở từ Finder/Dock không có biến này; nếu mở bằng `open` từ terminal có đặt proxy thì app thừa hưởng nó. Mở lại app từ Dock, hoặc dùng mạng không chặn cổng 8444 của `*.ezvizlife.com`. |

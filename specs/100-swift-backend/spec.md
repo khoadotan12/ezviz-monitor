@@ -106,8 +106,9 @@ Sau vài ngày mở cửa chạy thử đạt, app chuyển sang bản mới. N�
 **Chạy thử**
 
 - **FR-S09**: Chạy thử có hai giai đoạn. **Giai đoạn A** (bước 1–3): bản cũ vẫn giám sát; bản mới PHẢI dùng thư mục dữ liệu và thư mục trạng thái riêng, không gửi thông báo thật và không đụng dữ liệu thật.
-- **FR-S10**: Ở giai đoạn A, bản mới KHÔNG chụp định kỳ và KHÔNG tải video. Hai việc đó chỉ được đối chiếu khi bản cũ không dùng camera (ngoài giờ mở cửa và không còn khung đang tải, hoặc app đã thoát).
+- **FR-S10**: Ở giai đoạn A, bản mới KHÔNG chụp định kỳ và KHÔNG tải video. Hai việc đó chỉ được đối chiếu khi bản cũ không dùng camera (ngoài giờ mở cửa và không còn khung đang tải, hoặc app đã thoát). Ngoại lệ do người dùng yêu cầu ngày 2026-12-28: trong giờ mở cửa, bản mới được chụp thử vài ảnh và tải lại **một khung 30 phút** hôm đó để so với bản cũ, và chỉ tải khi bản cũ không còn khung nào chờ.
 - **FR-S17**: **Giai đoạn B** (đầu bước 4): bản mới thay bản cũ trên dữ liệu thật trong 3 ngày mở cửa. Chỉ bắt đầu khi giai đoạn A đạt, người dùng đồng ý, và đã sao lưu cấu hình cùng dữ liệu trạng thái (bản sao để ngoài thư mục dữ liệu, quyền chỉ người dùng đọc). Quay lại bản cũ được bất cứ lúc nào.
+- **FR-S18**: Trong giai đoạn B, mỗi ngày một lần bản cũ tải lại video 07:00–07:30 bằng thư mục riêng để so với bản mới (SC-S04). Chạy sau 07:30, hoặc khi Mac thức muộn hơn trong ngày; chỉ tải khi bản mới đã xong khung đó và không còn khung nào chờ; không giám sát, không gửi thông báo, chỉ đọc dữ liệu thật; xong thì thoát hẳn để không tốn RAM. Ngày nghỉ thì bỏ qua.
 - **FR-S11**: Có báo cáo đối chiếu liệt kê từng trường khác nhau giữa hai bản, không in secret.
 
 **Phát hành**
@@ -132,7 +133,7 @@ Sau vài ngày mở cửa chạy thử đạt, app chuyển sang bản mới. N�
 - **SC-S01**: Trên cùng cấu hình và dữ liệu thật, 100% trường trạng thái so được giống nhau giữa hai bản (trừ giờ hiện tại và dung lượng trống).
 - **SC-S02**: 100% trường hợp cấu hình đúng và sai trong bộ mẫu chung cho cùng kết quả ở hai bản.
 - **SC-S03**: Trong 3 ngày mở cửa của giai đoạn B, ≥ 95% lượt chụp định kỳ thành công khi camera online và mọi khung video đã qua đều được tải hoặc ghi rõ phần thiếu.
-- **SC-S04**: Với cùng một khung giờ, tổng thời lượng video bản mới tải được không ít hơn bản cũ quá 1%.
+- **SC-S04**: Với cùng một khung giờ, số giây có hình bản mới tải được không ít hơn bản cũ quá 1%, và không có file hỏng. Không tính phần chồng ở chỗ nối file: bản nào bị ngắt luồng nhiều hơn thì có nhiều phần chồng hơn.
 - **SC-S05**: Không file dữ liệu thật nào bị bản mới đổi trong suốt giai đoạn A.
 - **SC-S06**: Dung lượng app giảm ít nhất 70% so với 98 MB.
 - **SC-S07**: Thoát app thì không còn tiến trình nào sau 10 giây.

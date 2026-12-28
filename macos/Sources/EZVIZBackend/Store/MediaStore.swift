@@ -24,15 +24,20 @@ struct MediaStore {
             throw DownloadError(description: "HTTP \(reply.status) khi tải \(shown)")
         }
         guard !reply.body.isEmpty else { throw DownloadError(description: "File rỗng khi tải \(shown)") }
-        let folder = "\(dataDir)/\(kind)/\(camera)"
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let stem = ShopTime.stamp(when)
-        var name = stem + ".jpg", n = 1
-        while FileManager.default.fileExists(atPath: "\(folder)/\(name)") || FileManager.default.fileExists(atPath: "\(folder)/\(name).part") {
+        let name = try newName(kind: kind, camera: camera, when: when, type: "jpg"), path = "\(dataDir)/\(name)"
+        try Files.writeAtomic(path, reply.body, temporary: path + ".part")
+        return name
+    }
+
+    /// Tên file chưa dùng, tương đối với thư mục dữ liệu; tạo sẵn thư mục.
+    func newName(kind: String, camera: String, when: Date, type: String) throws -> String {
+        let fm = FileManager.default, folder = "\(kind)/\(camera)", stem = ShopTime.stamp(when)
+        try fm.createDirectory(atPath: "\(dataDir)/\(folder)", withIntermediateDirectories: true)
+        var name = "\(folder)/\(stem).\(type)", n = 1
+        while fm.fileExists(atPath: "\(dataDir)/\(name)") || fm.fileExists(atPath: "\(dataDir)/\(name).part") {
             n += 1
-            name = "\(stem)_\(n).jpg"
+            name = "\(folder)/\(stem)_\(n).\(type)"
         }
-        try Files.writeAtomic("\(folder)/\(name)", reply.body, temporary: "\(folder)/\(name).part")
-        return "\(kind)/\(camera)/\(name)"
+        return name
     }
 }
