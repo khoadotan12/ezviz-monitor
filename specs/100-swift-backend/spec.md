@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: "chuyển sang swift luôn thì sao" · "tách code qua nhánh feat/100-xxxxx mới, sau này đánh tag là version 1.1.0, làm thử trước từng bước đề xuất, cần chạy lại speckit để kiểm tra conflict"
 

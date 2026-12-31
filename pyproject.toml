@@ -1,6 +1,6 @@
 [project]
 name = "ezviz-monitor"
-version = "1.0.12"
+version = "1.1.0"
 description = "Thu thập dữ liệu camera EZVIZ (sự kiện, ảnh, clip) cho phân tích bằng ChatGPT"
 readme = "README.md"
 requires-python = ">=3.11"

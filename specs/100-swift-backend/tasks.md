@@ -93,21 +93,21 @@
 **Independent Test**: cài 1.1.0, dùng một ngày, cài lại 1.0.x, dữ liệu và cài đặt còn nguyên (FR-S15).
 
 - [x] T045 [US4] Chọn file chạy backend, gồm lệnh tải tay ở Playback.swift, trong macos/Sources/EZVIZMonitorCore/Backend.swift; mặc định Python, không thêm nút trên giao diện (FR-S03, FR-S12)
-- [ ] T046 [US4] Sao lưu rồi chạy giai đoạn B ba ngày mở cửa khi người dùng đồng ý (FR-S17, SC-S03), ghi vào specs/100-swift-backend/parity-log.md — bắt đầu 10:50 ngày 2026-12-28
-- [ ] T053 [US4] Lịch để bản cũ tải lại video 07:00–07:30 và so hằng ngày (FR-S18) trong scripts/daily_compare.py, scripts/install_daily_compare.sh; gỡ lịch trước khi phát hành
+- [x] T046 [US4] Sao lưu rồi chạy giai đoạn B ba ngày mở cửa khi người dùng đồng ý (FR-S17, SC-S03), ghi vào specs/100-swift-backend/parity-log.md — bắt đầu 10:50 ngày 2026-12-28
+- [x] T053 [US4] Lịch để bản cũ tải lại video 07:00–07:30 và so hằng ngày (FR-S18) trong scripts/daily_compare.py, scripts/install_daily_compare.sh; gỡ lịch trước khi phát hành
 - [x] T047 [US4] Đóng gói không kèm Python (SC-S06) trong macos/scripts/build_app.sh
-- [ ] T048 [US4] Thử quay lại 1.0.x trên bản sao dữ liệu và state DB (FR-S15)
-- [ ] T049 [US4] Rà mục "Thay đổi ở 1.0.x" bên dưới trước khi phát hành (FR-S14)
-- [ ] T050 [US4] Đặt version 1.1.0 ở pyproject.toml, src/ezviz_monitor/__init__.py, uv.lock; tag `v1.1.0` sau khi merge (FR-S13)
+- [x] T048 [US4] Thử quay lại 1.0.x trên bản sao dữ liệu và state DB (FR-S15)
+- [x] T049 [US4] Rà mục "Thay đổi ở 1.0.x" bên dưới trước khi phát hành (FR-S14)
+- [x] T050 [US4] Đặt version 1.1.0 ở pyproject.toml, src/ezviz_monitor/__init__.py, uv.lock; tag `v1.1.0` sau khi merge (FR-S13)
 
 ## Phase 7: Polish
 
-- [ ] T051 [P] Cập nhật README.md và docs/macos-app.md: phần nào còn cần Python (FR-S16)
-- [ ] T052 Chạy đủ quickstart.md
+- [x] T051 [P] Cập nhật README.md và docs/macos-app.md: phần nào còn cần Python (FR-S16)
+- [x] T052 Chạy đủ quickstart.md
 
 ## Thay đổi ở 1.0.x trong lúc làm (FR-S14)
 
-Chưa có. Mỗi thay đổi hành vi merge vào `main` sau `30f0879` phải thêm một dòng ở đây và một task.
+Không có: tới lúc phát hành (31/12/2026) `main` vẫn ở `30f0879`. Mỗi thay đổi hành vi merge vào `main` sau `30f0879` phải thêm một dòng ở đây và một task.
 
 ## Dependencies & Execution Order
 

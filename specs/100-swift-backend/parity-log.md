@@ -81,3 +81,17 @@ Chưa kiểm được: mất mạng và Mac ngủ giữa lúc tải thật (mớ
 - 10:50:38 app chuyển sang bản Swift trên dữ liệu thật; bản 1.0.12, cấu hình và state DB đã cất ở `~/Library/Application Support/ezviz-monitor-1.0.12-backup`. 1.034 ảnh và video cũ giữ nguyên từng file; hàng đợi cũ được nhận tiếp, không khung nào tải lại.
 - Khung 10:30–11:00 do bản Swift tự tải, bản Python tải lại qua lịch FR-S18: cả hai camera có hình 1800/1800 giây ở cả hai bản, không file hỏng. Bản Swift lưu 6 file mỗi camera; bản Python 7 file (C6N) và 12 file (H3C) do bị ngắt luồng.
 - Phép so ban đầu báo H3C chưa đạt vì cộng cả phần chồng ở chỗ nối file của bản Python (1.893 so với 1.868 giây). Đã sửa SC-S04 và công cụ để đo số giây có hình thật. Kiểm tra lại bằng file thiếu 10 giây và file nhảy hình 12 giây: công cụ vẫn báo chưa đạt.
+
+## 2026-12-30 — Gỡ lịch so hằng ngày
+
+- Video 07:00–07:30: 29/12 cả hai camera có hình 1800/1800 giây ở cả hai bản; 30/12 C6N 1500 so với 1500, H3C 1800 so với 1800. Đạt cả hai ngày, không file hỏng.
+- C6N thiếu video 13,7% (28/12, từ lúc chuyển), 8,4% (29/12) và 6,5% (30/12); thời bản Python là 2,8–21,7%. Khung 13:00–13:30 ngày 30/12, bản Python tải lại ra đúng 6 file như bản Swift và cũng dừng ở 13:17:14.
+- Backend chạy liên tục từ 29/12 09:26, không crash. Theo yêu cầu, đã gỡ lịch và xoá thư mục `ezviz-monitor-compare`; bản 1.0.12 cất riêng vẫn còn.
+
+## 2026-12-31 — Kết thúc giai đoạn B, thử quay lại 1.0.12
+
+- Chụp định kỳ từ lúc chuyển tới hết 30/12: 775/807 lượt thành công (96,0%), tính cả 16 lượt hỏng do Mac mất mạng. Khi có mạng: C6N 635/651 (97,5%), H3C 140/140. Lượt hỏng của C6N là mã 20008 (chụp quá nhanh) và 20007 (camera không trả lời). Mọi khung video đã qua đều được tải hoặc ghi rõ phần thiếu.
+- Ngày 31/12 (sau giai đoạn B) Mac chỉ thức một phần buổi sáng: 48/57 lượt thành công; lượt hỏng phần lớn do hết giờ chờ và mã 20008.
+- Quay lại (FR-S15): app 1.0.12 cất riêng chạy `serve` 60 giây trên bản sao dữ liệu và state DB mà bản Swift đang dùng, rồi bản Swift chạy tiếp trên chính bản sao đó. Cả hai chạy bình thường và thoát ngay khi đóng kết nối. State DB nguyên vẹn, cấu trúc không đổi, ngày nghỉ và lượt dọn giữ nguyên; `events.jsonl` và 1.771 ảnh, video không đổi; 39 trường cài đặt và 108 trường trạng thái giống nhau. Hàng đợi bớt 60 dòng của 21 và 22/12: cả hai bản đều tự dọn khung quá cũ khi khởi động.
+- `validate-data` báo 10 lỗi, đều là file trong `data/recovered/` không có dòng trong `events.jsonl`; app không ghi vào thư mục này.
+- Quickstart chạy đủ với bản 1.1.0: 108 trường trạng thái, 39 trường cài đặt và 32 trường kiểm tra kết nối giống nhau; test Python, 120 test Swift và smoke test đều đạt; app 6,5 MB.

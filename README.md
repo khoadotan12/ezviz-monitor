@@ -28,7 +28,7 @@ Muốn phân tích thì kéo `README_for_ChatGPT.md`, `events.jsonl` và ảnh h
 
 ## Yêu cầu
 
-- macOS và `ffmpeg` (`brew install ffmpeg`). Dùng dòng lệnh Python thì cần thêm [uv](https://docs.astral.sh/uv/) (Python 3.11).
+- macOS và `ffmpeg` (`brew install ffmpeg`). App chạy hằng ngày không cần Python. Chỉ các lệnh ở mục Dòng lệnh, gồm `setup` để tạo cấu hình lần đầu, mới cần [uv](https://docs.astral.sh/uv/) (Python 3.11).
 - Tài khoản developer EZVIZ Open Platform (appKey/appSecret), đăng ký bằng chính tài khoản EZVIZ đang quản lý camera.
 - Một bot Telegram để nhận thông báo.
 - Các camera được theo dõi phải tắt mã hoá video.

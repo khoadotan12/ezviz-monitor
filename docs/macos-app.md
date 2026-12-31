@@ -143,13 +143,11 @@ Chạy bản `.app` với workspace, state, log và UserDefaults riêng trong th
 
 ## So với bản Python hằng ngày (100)
 
-Trong lúc dùng thử bản Swift, lịch `com.local.ezviz-monitor.compare` cho bản Python 1.0.12 tải lại video 07:00–07:30 mỗi ngày một lần để so. Lượt này chạy sau 07:30; Mac ngủ hoặc tắt lúc đó thì chạy khi Mac thức hay đăng nhập lại trong ngày. Nó chờ bản Swift tải xong rồi mới tải, xong thì thoát hẳn. Bản Python dùng thư mục riêng (`~/Library/Application Support/ezviz-monitor-compare`), không giám sát, không gửi thông báo và chỉ đọc dữ liệu thật. Kết quả: `~/Library/Logs/ezviz-monitor/so-sanh-python.txt`.
+Đã gỡ ngày 30/12/2026, giờ chỉ còn bản Swift chạy. Từ 28/12 đến 30/12, lịch `com.local.ezviz-monitor.compare` cho bản Python 1.0.12 tải lại một khung video mỗi ngày để so; cả ba ngày đều đạt. Kết quả còn ở `~/Library/Logs/ezviz-monitor/so-sanh-python.txt`. Muốn so lại thì xem `scripts/install_daily_compare.sh`.
 
-Gỡ lịch:
+## Quay lại 1.0.12
 
-```bash
-scripts/install_daily_compare.sh --remove
-```
+Bản 1.1.x không đổi cấu trúc dữ liệu và trạng thái, nên cài lại bản cũ là chạy tiếp. Trên máy đã chuyển ngày 28/12/2026, bản cũ nằm ở `~/Library/Application Support/ezviz-monitor-1.0.12-backup/EZVIZ-Monitor-1.0.12.zip`: thoát app, giải nén, chép đè vào `~/Applications`, mở lại. Giữ nguyên `config.toml`, `data/` và state hiện tại; không chép các file đó từ bản sao lưu.
 
 ## Gỡ lỗi
 
@@ -157,7 +155,7 @@ scripts/install_daily_compare.sh --remove
 |------------|------------|
 | Báo "LaunchAgent cũ đang chạy giám sát" | Bấm Chuyển đổi ở đầu cửa sổ. |
 | Báo `locked` | Một tiến trình khác đang giám sát: kiểm tra `pgrep -fl "ezviz-backend|ezviz_monitor"`, dừng nó, hoặc chuyển đổi LaunchAgent. |
-| "Không tìm thấy Python" | Dùng bản app đóng gói bằng `build_app.sh`, hoặc chạy `uv sync` trong thư mục dự án. |
+| "Không tìm thấy Python" | Chỉ gặp khi đã chuyển app sang backend Python cũ. Dùng bản app đóng gói bằng `build_app.sh`, hoặc chạy `uv sync` trong thư mục dự án. |
 | Backend dừng bất thường | Xem trang Hoạt động và log ở `~/Library/Logs/ezviz-monitor/` (nút Mở log). |
 | Chụp ngay báo "proxy … chặn máy chủ ảnh EZVIZ" hoặc `CERTIFICATE_VERIFY_FAILED` | Backend dùng proxy trong biến `HTTPS_PROXY` nếu có. App mở từ Finder/Dock không có biến này; nếu mở bằng `open` từ terminal có đặt proxy thì app thừa hưởng nó. Mở lại app từ Dock, hoặc dùng mạng không chặn cổng 8444 của `*.ezvizlife.com`. |
 | Một dòng vẫn là tiếng Việt khi đã chọn English | Câu đó chưa có trong `macos/Sources/EZVIZMonitorCore/MessageCatalog.swift`; thêm một dòng `câu Việt => câu Anh`. |
